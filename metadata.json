@@ -1,0 +1,6 @@
+{
+  "name": "Sistem Pendaftaran Online ORMAWA",
+  "description": "Sistem Pendaftaran Online untuk Organisasi Kemahasiswaan (ORMAWA) dengan dashboard admin, cek status, dan ekspor data.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
