@@ -30,6 +30,7 @@ export default function SuperAdminDashboard({ adminToken, adminUsername, onLogou
   const [deskripsiInput, setDeskripsiInput] = useState("");
   const [adminUsernameInput, setAdminUsernameInput] = useState("");
   const [adminPasswordInput, setAdminPasswordInput] = useState("");
+  const [showAdminPasswordInput, setShowAdminPasswordInput] = useState(false);
 
   // States Ganti Password Mandiri
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -208,6 +209,7 @@ export default function SuperAdminDashboard({ adminToken, adminUsername, onLogou
       setDeskripsiInput("");
       setAdminUsernameInput("");
       setAdminPasswordInput("");
+      setShowAdminPasswordInput(false);
 
       // Segarkan list Ormawa
       fetchOrmawasAndAdmins();
@@ -586,15 +588,25 @@ export default function SuperAdminDashboard({ adminToken, adminUsername, onLogou
                 <label htmlFor="sup-pwd" className="text-2xs font-bold text-slate-600 uppercase tracking-wide">
                   Kata Sandi Sementara <span className="text-red-500">*</span>
                 </label>
-                <input
-                  id="sup-pwd"
-                  type="password"
-                  required
-                  placeholder="Masukkan sandi kuat baru..."
-                  value={adminPasswordInput}
-                  onChange={(e) => setAdminPasswordInput(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-800 outline-none transition focus:border-teal-500"
-                />
+                <div className="relative">
+                  <input
+                    id="sup-pwd"
+                    type={showAdminPasswordInput ? "text" : "password"}
+                    required
+                    placeholder="Masukkan sandi kuat baru..."
+                    value={adminPasswordInput}
+                    onChange={(e) => setAdminPasswordInput(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 pl-3.5 pr-10 py-2 text-xs font-semibold text-slate-800 outline-none transition focus:border-teal-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowAdminPasswordInput(!showAdminPasswordInput)}
+                    className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600 transition cursor-pointer"
+                    title={showAdminPasswordInput ? "Sembunyikan sandi" : "Tampilkan sandi"}
+                  >
+                    {showAdminPasswordInput ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
               </div>
 
               {/* button submit */}
