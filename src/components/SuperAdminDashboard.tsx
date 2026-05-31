@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { Plus, Trash2, Layers, Shield, Send, Loader2, CheckCircle, AlertCircle, RefreshCw } from "lucide-react";
+import { Plus, Trash2, Layers, Shield, Send, Loader2, CheckCircle, AlertCircle, RefreshCw, KeyRound, Settings, X, Eye, EyeOff } from "lucide-react";
 import Swal from "sweetalert2";
 
 interface SuperAdminDashboardProps {
@@ -30,6 +30,90 @@ export default function SuperAdminDashboard({ adminToken, adminUsername, onLogou
   const [deskripsiInput, setDeskripsiInput] = useState("");
   const [adminUsernameInput, setAdminUsernameInput] = useState("");
   const [adminPasswordInput, setAdminPasswordInput] = useState("");
+
+  // States Ganti Password Mandiri
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [passwordCurrent, setPasswordCurrent] = useState("");
+  const [passwordNew, setPasswordNew] = useState("");
+  const [passwordConfirm, setPasswordConfirm] = useState("");
+  const [showPasswordCurrent, setShowPasswordCurrent] = useState(false);
+  const [showPasswordNew, setShowPasswordNew] = useState(false);
+  const [showPasswordConfirm, setShowPasswordConfirm] = useState(false);
+  const [settingsLoading, setSettingsLoading] = useState(false);
+  const [settingsError, setSettingsError] = useState("");
+
+  // States Reset Password UKM (Oleh Kampus)
+  const [isResetModalOpen, setIsResetModalOpen] = useState(false);
+  const [resetAdminId, setResetAdminId] = useState<number | null>(null);
+  const [resetNamaOrmawa, setResetNamaOrmawa] = useState("");
+  const [resetUsernameAdmin, setResetUsernameAdmin] = useState("");
+  const [resetPasswordNew, setResetPasswordNew] = useState("");
+  const [showResetPasswordNew, setShowResetPasswordNew] = useState(false);
+  const [resetLoadingState, setResetLoadingState] = useState(false);
+  const [resetErrorMsg, setResetErrorMsg] = useState("");
+
+  const handleUpdatePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSettingsError("");
+
+    if (!passwordCurrent || !passwordNew || !passwordConfirm) {
+      setSettingsError("Semua input password wajib diisi.");
+      return;
+    }
+
+    if (passwordNew !== passwordConfirm) {
+      setSettingsError("Sandi baru dan konfirmasi sandi baru tidak cocok.");
+      return;
+    }
+
+    try {
+      setSettingsLoading(true);
+      const response = await fetch("/api/admin/change-password", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${adminToken}`
+        },
+        body: JSON.stringify({ passwordCurrent, passwordNew, passwordConfirm })
+      });
+
+      const responseText = await response.text();
+      let result: any = {};
+      try {
+        result = JSON.parse(responseText);
+      } catch (parseErr) {
+        // Fallback
+      }
+      setSettingsLoading(false);
+
+      if (!response.ok) {
+        throw new Error(result.message || `Gagal memperbarui sandi (Status: ${response.status}).`);
+      }
+
+      // Tutup modal & Reset input state
+      setIsSettingsOpen(false);
+      setPasswordCurrent("");
+      setPasswordNew("");
+      setPasswordConfirm("");
+      setShowPasswordCurrent(false);
+      setShowPasswordNew(false);
+      setShowPasswordConfirm(false);
+
+      // Munculkan SweetAlert sukses sesuai instruksi user
+      Swal.fire({
+        title: "Password Anda berhasil diperbarui!",
+        text: "Kredensial baru Anda telah disimpan secara aman di basis data.",
+        icon: "success",
+        confirmButtonColor: "#14b8a6",
+        timer: 4500
+      });
+
+    } catch (err: any) {
+      console.error(err);
+      setSettingsLoading(false);
+      setSettingsError(err.message || "Terjadi galat interaksi server.");
+    }
+  };
 
   // Fetch Ormawa & Admin list
   const fetchOrmawasAndAdmins = async () => {
@@ -208,6 +292,85 @@ export default function SuperAdminDashboard({ adminToken, adminUsername, onLogou
     });
   };
 
+  // Reset Password UKM / administrator ORMAWA oleh Otoritas Kampus
+  const handleResetPassword = (idAdmin: number, namaOrmawa: string, usernameAdmin: string) => {
+    setResetAdminId(idAdmin);
+    setResetNamaOrmawa(namaOrmawa);
+    setResetUsernameAdmin(usernameAdmin);
+    setResetPasswordNew("");
+    setShowResetPasswordNew(false);
+    setResetErrorMsg("");
+    setResetLoadingState(false);
+    setIsResetModalOpen(true);
+  };
+
+  const handleResetPasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setResetErrorMsg("");
+
+    if (!resetPasswordNew || resetPasswordNew.trim().length === 0) {
+      setResetErrorMsg("Password baru tidak boleh kosong.");
+      return;
+    }
+
+    // Tanyakan konfirmasi terlebih dahulu dengan alert estetik
+    const confirmResult = await Swal.fire({
+      title: "Apakah Anda yakin?",
+      text: `Apakah Anda yakin ingin mereset password untuk ORMAWA "${resetNamaOrmawa}"?`,
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonColor: "#0f172a",
+      cancelButtonColor: "#64748b",
+      confirmButtonText: "Ya, Reset!",
+      cancelButtonText: "Batal",
+      reverseButtons: true
+    });
+
+    if (!confirmResult.isConfirmed) return;
+
+    try {
+      setResetLoadingState(true);
+      const response = await fetch("/api/super/reset-password", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${adminToken}`
+        },
+        body: JSON.stringify({ id_admin: resetAdminId, passwordNew: resetPasswordNew })
+      });
+
+      const responseText = await response.text();
+      let resData: any = {};
+      try {
+        resData = JSON.parse(responseText);
+      } catch (parseErr) {
+        // Fallback
+      }
+      setResetLoadingState(false);
+
+      if (!response.ok) {
+        throw new Error(resData.message || `Gagal mereset kata sandi (Status: ${response.status}).`);
+      }
+
+      // Berhasil
+      setIsResetModalOpen(false);
+      Swal.fire({
+        title: "Kata Sandi Berhasil Di-reset!",
+        text: resData.message || `Password untuk ORMAWA "${resetNamaOrmawa}" berhasil diperbarui.`,
+        icon: "success",
+        confirmButtonColor: "#14b8a6"
+      });
+
+      // Refresh list ormawa
+      fetchOrmawasAndAdmins();
+
+    } catch (err: any) {
+      console.error(err);
+      setResetLoadingState(false);
+      setResetErrorMsg(err.message || "Terjadi galat pada server.");
+    }
+  };
+
   return (
     <div className="flex flex-col gap-6 max-w-7xl mx-auto text-xs animate-fade-in">
       
@@ -226,7 +389,16 @@ export default function SuperAdminDashboard({ adminToken, adminUsername, onLogou
         </div>
 
         {/* Action Buttons */}
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2 sm:shrink-0">
+          <button
+            onClick={() => setIsSettingsOpen(true)}
+            className="flex items-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50 px-3.5 py-2 text-xs font-bold text-teal-700 shadow-3xs transition hover:bg-teal-100 cursor-pointer"
+            title="Pengaturan Kredensial Akun Kampus"
+          >
+            <Settings className="h-3.5 w-3.5" />
+            <span>Pengaturan Akun</span>
+          </button>
+
           <button
             onClick={fetchOrmawasAndAdmins}
             disabled={loading}
@@ -238,7 +410,7 @@ export default function SuperAdminDashboard({ adminToken, adminUsername, onLogou
           
           <button
             onClick={onLogout}
-            className="flex items-center gap-1.5 rounded-lg bg-red-500 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-red-400 cursor-pointer animate-pulse"
+            className="flex items-center gap-1.5 rounded-lg bg-red-500 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-red-400 cursor-pointer"
           >
             Keluar Sesi
           </button>
@@ -317,7 +489,17 @@ export default function SuperAdminDashboard({ adminToken, adminUsername, onLogou
                       </div>
                     </div>
 
-                    <div className="flex justify-end shrink-0">
+                    <div className="flex flex-wrap sm:flex-nowrap justify-end items-center shrink-0 gap-2">
+                      {orm.id_admin && (
+                        <button
+                          onClick={() => handleResetPassword(orm.id_admin!, orm.nama_ormawa, orm.username || "")}
+                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-250 bg-white text-slate-700 hover:bg-slate-50 transition hover:shadow-4xs cursor-pointer font-bold uppercase tracking-widest text-3xs"
+                          title="Reset sandi administrator ORMAWA ini"
+                        >
+                          <KeyRound className="h-3 w-3 text-slate-500" />
+                          <span>Reset Password</span>
+                        </button>
+                      )}
                       <button
                         onClick={() => handleDeleteOrmawa(orm.id_ormawa, orm.nama_ormawa)}
                         className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-red-200 bg-red-50 text-red-600 hover:bg-red-150 transition cursor-pointer font-bold uppercase tracking-wider text-3xs"
@@ -439,6 +621,252 @@ export default function SuperAdminDashboard({ adminToken, adminUsername, onLogou
         </div>
 
       </div>
+
+      {/* Modal Pengaturan Akun - Ganti Password Mandiri */}
+      {isSettingsOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in">
+          <div className="relative w-full max-w-md rounded-2xl bg-white p-6 shadow-xl border border-slate-100 flex flex-col gap-4 animate-scale-in">
+            
+            {/* Header Modal */}
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2 text-teal-600">
+                <Settings className="h-4.5 w-4.5" />
+                <h3 className="text-sm font-extrabold text-slate-800 uppercase tracking-widest">Pengaturan Akun Kampus</h3>
+              </div>
+              <button 
+                onClick={() => {
+                  setIsSettingsOpen(false);
+                  setSettingsError("");
+                  setPasswordCurrent("");
+                  setPasswordNew("");
+                  setPasswordConfirm("");
+                  setShowPasswordCurrent(false);
+                  setShowPasswordNew(false);
+                  setShowPasswordConfirm(false);
+                }}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-50 hover:text-slate-600 transition cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {settingsError && (
+              <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-850 font-semibold text-2xs leading-relaxed">
+                ⚠️ {settingsError}
+              </div>
+            )}
+
+            <form onSubmit={handleUpdatePassword} className="flex flex-col gap-4">
+              
+              {/* password_saat_ini */}
+              <div className="flex flex-col gap-1">
+                <label className="text-2xs font-extrabold text-slate-500 uppercase tracking-wide">
+                  Kata Sandi Saat Ini <span className="text-red-500">*</span>
+                </label>
+                <div className="relative">
+                  <input
+                    type={showPasswordCurrent ? "text" : "password"}
+                    required
+                    placeholder="Masukkan sandi saat ini..."
+                    value={passwordCurrent}
+                    onChange={(e) => setPasswordCurrent(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 pl-3.5 pr-10 py-2 text-xs font-semibold text-slate-800 outline-none transition focus:border-teal-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPasswordCurrent(!showPasswordCurrent)}
+                    className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600 transition cursor-pointer"
+                    title={showPasswordCurrent ? "Sembunyikan sandi" : "Tampilkan sandi"}
+                  >
+                    {showPasswordCurrent ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+
+              {/* password_baru */}
+              <div className="flex flex-col gap-1">
+                <label className="text-2xs font-extrabold text-slate-500 uppercase tracking-wide">
+                  Kata Sandi Baru <span className="text-red-500">*</span>
+                </label>
+                <div className="relative">
+                  <input
+                    type={showPasswordNew ? "text" : "password"}
+                    required
+                    placeholder="Minimal 6 karakter..."
+                    value={passwordNew}
+                    onChange={(e) => setPasswordNew(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 pl-3.5 pr-10 py-2 text-xs font-semibold text-slate-800 outline-none transition focus:border-teal-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPasswordNew(!showPasswordNew)}
+                    className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600 transition cursor-pointer"
+                    title={showPasswordNew ? "Sembunyikan sandi" : "Tampilkan sandi"}
+                  >
+                    {showPasswordNew ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+
+              {/* konfirmasi_password_baru */}
+              <div className="flex flex-col gap-1">
+                <label className="text-2xs font-extrabold text-slate-500 uppercase tracking-wide">
+                  Konfirmasi Kata Sandi Baru <span className="text-red-500">*</span>
+                </label>
+                <div className="relative">
+                  <input
+                    type={showPasswordConfirm ? "text" : "password"}
+                    required
+                    placeholder="Ulangi sandi baru di atas..."
+                    value={passwordConfirm}
+                    onChange={(e) => setPasswordConfirm(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 pl-3.5 pr-10 py-2 text-xs font-semibold text-slate-800 outline-none transition focus:border-teal-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPasswordConfirm(!showPasswordConfirm)}
+                    className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600 transition cursor-pointer"
+                    title={showPasswordConfirm ? "Sembunyikan sandi" : "Tampilkan sandi"}
+                  >
+                    {showPasswordConfirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="mt-2.5 flex items-center justify-end gap-2.5 border-t border-slate-100 pt-4">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsSettingsOpen(false);
+                    setSettingsError("");
+                    setPasswordCurrent("");
+                    setPasswordNew("");
+                    setPasswordConfirm("");
+                    setShowPasswordCurrent(false);
+                    setShowPasswordNew(false);
+                    setShowPasswordConfirm(false);
+                  }}
+                  className="rounded-xl border border-slate-250 bg-white px-4 py-2.5 text-xs font-bold text-slate-600 transition hover:bg-slate-50 cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={settingsLoading}
+                  className="rounded-xl bg-slate-900 px-5 py-2.5 text-xs font-extrabold text-teal-400 shadow transition hover:bg-slate-850 hover:translate-y-[-1px] active:translate-y-0 disabled:bg-slate-400 flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  {settingsLoading ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <span>Menyimpan...</span>
+                    </>
+                  ) : (
+                    <span>Perbarui Password</span>
+                  )}
+                </button>
+              </div>
+
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Reset Password UKM / ORMAWA */}
+      {isResetModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in">
+          <div className="relative w-full max-w-md rounded-2xl bg-white p-6 shadow-xl border border-slate-100 flex flex-col gap-4 animate-scale-in">
+            
+            {/* Header Modal */}
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2 text-slate-800">
+                <KeyRound className="h-4.5 w-4.5 text-teal-600" />
+                <h3 className="text-sm font-extrabold uppercase tracking-widest text-slate-800">Reset Sandi ORMAWA</h3>
+              </div>
+              <button 
+                onClick={() => {
+                  setIsResetModalOpen(false);
+                  setResetErrorMsg("");
+                  setResetPasswordNew("");
+                  setShowResetPasswordNew(false);
+                }}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-50 hover:text-slate-600 transition cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {resetErrorMsg && (
+              <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-850 font-semibold text-2xs leading-relaxed">
+                ⚠️ {resetErrorMsg}
+              </div>
+            )}
+
+            <form onSubmit={handleResetPasswordSubmit} className="flex flex-col gap-4">
+              
+              {/* Target_Info */}
+              <div className="rounded-xl bg-slate-50 border border-slate-100 p-3 flex flex-col gap-1 text-2xs font-semibold text-slate-600">
+                <div>Nama ORMAWA: <strong className="text-slate-800">{resetNamaOrmawa}</strong></div>
+                <div>Username Admin: <strong className="text-slate-800 font-mono">{resetUsernameAdmin}</strong></div>
+              </div>
+
+              {/* password_baru */}
+              <div className="flex flex-col gap-1">
+                <label className="text-2xs font-extrabold text-slate-500 uppercase tracking-wide">
+                  Kata Sandi Baru <span className="text-red-500">*</span>
+                </label>
+                <div className="relative">
+                  <input
+                    type={showResetPasswordNew ? "text" : "password"}
+                    required
+                    placeholder="Masukkan sandi baru..."
+                    value={resetPasswordNew}
+                    onChange={(e) => setResetPasswordNew(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 pl-3.5 pr-10 py-2 text-xs font-semibold text-slate-800 outline-none transition focus:border-teal-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowResetPasswordNew(!showResetPasswordNew)}
+                    className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600 transition cursor-pointer"
+                    title={showResetPasswordNew ? "Sembunyikan sandi" : "Tampilkan sandi"}
+                  >
+                    {showResetPasswordNew ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="mt-2.5 flex items-center justify-end gap-2.5 border-t border-slate-100 pt-4">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsResetModalOpen(false);
+                    setResetErrorMsg("");
+                    setResetPasswordNew("");
+                    setShowResetPasswordNew(false);
+                  }}
+                  className="rounded-xl border border-slate-250 bg-white px-4 py-2.5 text-xs font-bold text-slate-600 transition hover:bg-slate-50 cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={resetLoadingState}
+                  className="rounded-xl bg-slate-900 px-5 py-2.5 text-xs font-extrabold text-teal-400 shadow transition hover:bg-slate-850 hover:translate-y-[-1px] active:translate-y-0 disabled:bg-slate-400 flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  {resetLoadingState ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <span>Memproses...</span>
+                    </>
+                  ) : (
+                    <span>Simpan Sandi Baru</span>
+                  )}
+                </button>
+              </div>
+
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

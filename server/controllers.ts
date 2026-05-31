@@ -1,7 +1,32 @@
 import { Request, Response, NextFunction } from "express";
 import crypto from "crypto";
+import bcrypt from "bcryptjs";
+import fs from "fs";
+import path from "path";
 import { db, hashPassword, createAuditLog } from "./database.js";
 import { sendMockEmail } from "./emailService.js";
+
+// Path file konfigurasi superadmin lokal untuk persistensi password rill
+const SUPERADMIN_FILE = path.resolve(process.cwd(), "superadmin_config.json");
+
+function getSuperadminHash(): string {
+  if (fs.existsSync(SUPERADMIN_FILE)) {
+    try {
+      const data = JSON.parse(fs.readFileSync(SUPERADMIN_FILE, "utf-8"));
+      if (data && data.password_hash) {
+        return data.password_hash;
+      }
+    } catch (e) {
+      console.error("Gagal membaca atau mem-parse superadmin_config.json:", e);
+    }
+  }
+  // Default bcrypt hash untuk "superadmin123"
+  return bcrypt.hashSync("superadmin123", 10);
+}
+
+function saveSuperadminHash(hash: string) {
+  fs.writeFileSync(SUPERADMIN_FILE, JSON.stringify({ password_hash: hash }, null, 2));
+}
 
 // Secret key untuk penandatanganan token JWT-like stateless session
 const JWT_SECRET = process.env.JWT_SECRET || "ormawa_super_secret_key_session_2026_993";
@@ -352,20 +377,26 @@ export function loginAdmin(req: Request, res: Response) {
 
     const cleanUsername = username.trim();
 
-    // Bypass autentikasi Super Admin (Rektorat/Kampus)
-    if (cleanUsername === "superadmin" && password === "superadmin123") {
-      const token = generateToken("superadmin", 0);
-      return res.status(200).json({
-        success: true,
-        message: "Login Super-Admin Berhasil!",
-        token,
-        admin: {
-          id: 0,
-          username: "superadmin",
-          id_ormawa: 0,
-          nama_ormawa: "Super Admin (Rektorat/Kampus)"
-        }
-      });
+    // Autentikasi Dinamis Super Admin (Rektorat/Kampus) menggunakan bcrypt / default
+    if (cleanUsername === "superadmin") {
+      const superHash = getSuperadminHash();
+      const isMatch = bcrypt.compareSync(password, superHash);
+      if (isMatch) {
+        const token = generateToken("superadmin", 0);
+        return res.status(200).json({
+          success: true,
+          message: "Login Super-Admin Berhasil!",
+          token,
+          admin: {
+            id: 0,
+            username: "superadmin",
+            id_ormawa: 0,
+            nama_ormawa: "Super Admin (Rektorat/Kampus)"
+          }
+        });
+      } else {
+        return res.status(401).json({ message: "Gagal login. Sandi Super Admin salah." });
+      }
     }
 
     // Query ke admin_ormawa bersambung ke master_ormawa
@@ -385,10 +416,17 @@ export function loginAdmin(req: Request, res: Response) {
         return res.status(401).json({ message: "Gagal login. Username tidak terdaftar." });
       }
 
-      // Verifikasi kata sandi
-      const checkHash = hashPassword(password);
-      if (row.password_hash !== checkHash) {
-        return res.status(401).json({ message: "Gagal login. Sandi yang dimasukkan salah." });
+      // Verifikasi kata sandi (mendukung bcrypt dan legacy pbkdf2)
+      let isPasswordMatch = false;
+      if (row.password_hash.startsWith("$2a$") || row.password_hash.startsWith("$2b$")) {
+        isPasswordMatch = bcrypt.compareSync(password, row.password_hash);
+      } else {
+        const checkHash = hashPassword(password);
+        isPasswordMatch = (row.password_hash === checkHash);
+      }
+
+      if (!isPasswordMatch) {
+         return res.status(401).json({ message: "Gagal login. Sandi yang dimasukkan salah." });
       }
 
       // Hasilkan token JWT-like yang cryptographically terisolasi berisi ID Ormawa
@@ -814,5 +852,198 @@ export function superHapusOrmawa(req: Request, res: Response) {
   } catch (error) {
     console.error("Super delete error:", error);
     return res.status(500).json({ message: "Terjadi kesalahan internal." });
+  }
+}
+
+// 5. Ganti Password Mandiri untuk Admin/Super Admin yang Sedang Aktif
+export function updatePasswordSelf(req: Request, res: Response) {
+  try {
+    const { passwordCurrent, passwordNew, passwordConfirm } = req.body;
+    const adminUser = (req as any).admin.username;
+
+    if (!passwordCurrent || !passwordNew || !passwordConfirm) {
+      return res.status(400).json({ message: "Semua kolom input password wajib diisi." });
+    }
+
+    if (passwordNew !== passwordConfirm) {
+      return res.status(400).json({ message: "Kata sandi baru dan konfirmasi kata sandi baru tidak cocok." });
+    }
+
+    // Jika yang sedang login adalah superadmin (Admin Kampus/Rektorat)
+    if (adminUser === "superadmin") {
+      const currentHash = getSuperadminHash();
+      const isMatch = bcrypt.compareSync(passwordCurrent, currentHash);
+      if (!isMatch) {
+        return res.status(400).json({ message: "Kata sandi saat ini salah." });
+      }
+
+      // Simpan sandi baru ke config
+      const newHash = bcrypt.hashSync(passwordNew, 10);
+      saveSuperadminHash(newHash);
+
+      // Audit Log secara non-blocking
+      createAuditLog(
+        "superadmin",
+        "CHANGE_PASSWORD_SELF",
+        "superadmin",
+        "Mereset / mengubah password mandiri sebagai Super Admin Kampus Rektorat",
+        0
+      ).catch((e) => console.error("Logged error:", e));
+
+      return res.status(200).json({
+        success: true,
+        message: "Password Anda berhasil diperbarui!"
+      });
+    }
+
+    // Jika yang sedang login adalah admin ormawa/UKM biasa
+    const query = "SELECT password_hash, id_ormawa FROM admin_ormawa WHERE username = ?";
+    db.get(query, [adminUser], (err, row: any) => {
+      try {
+        if (err) {
+          console.error("Database query error in updatePasswordSelf:", err.message);
+          return res.status(500).json({ message: "Gagal berinteraksi dengan basis data." });
+        }
+
+        if (!row) {
+          return res.status(404).json({ message: "Akun admin tidak ditemukan." });
+        }
+
+        // Verifikasi sandi saat ini (mendukung bcrypt dan legacy pbkdf2)
+        let isMatch = false;
+        if (row.password_hash.startsWith("$2a$") || row.password_hash.startsWith("$2b$")) {
+          isMatch = bcrypt.compareSync(passwordCurrent, row.password_hash);
+        } else {
+          isMatch = (hashPassword(passwordCurrent) === row.password_hash);
+        }
+
+        if (!isMatch) {
+          return res.status(400).json({ message: "Kata sandi saat ini salah." });
+        }
+
+        // Simpan sandi baru ke database menggunakan bcrypt
+        const newHash = bcrypt.hashSync(passwordNew, 10);
+        db.run("UPDATE admin_ormawa SET password_hash = ? WHERE username = ?", [newHash, adminUser], (errUpdate) => {
+          try {
+            if (errUpdate) {
+              console.error("Gagal ganti sandi:", errUpdate.message);
+              return res.status(500).json({ message: "Gagal memperbarui kata sandi baru di database." });
+            }
+
+            // Tulis audit log secara non-blocking
+            createAuditLog(
+              adminUser,
+              "CHANGE_PASSWORD_SELF",
+              adminUser,
+              "Mereset / mengubah password mandiri sebagai Administrator ORMAWA",
+              row.id_ormawa
+            ).catch((e) => console.error("Logged error:", e));
+
+            return res.status(200).json({
+              success: true,
+              message: "Password Anda berhasil diperbarui!"
+            });
+          } catch (innerErr) {
+            console.error("Error in updatePasswordSelf db.run callback block:", innerErr);
+            return res.status(500).json({ message: "Kesalahan internal server saat memperbarui sandi." });
+          }
+        });
+      } catch (innerErr) {
+        console.error("Error in updatePasswordSelf db.get callback block:", innerErr);
+        return res.status(500).json({ message: "Kesalahan internal server saat mencari akun." });
+      }
+    });
+
+  } catch (error) {
+    console.error("Change self password error:", error);
+    return res.status(500).json({ message: "Terjadi kesalahan internal server." });
+  }
+}
+
+// 6. Reset Password UKM / BEM (Hanya Otoritas Kampus / superadmin)
+export function resetUserPassword(req: Request, res: Response) {
+  try {
+    // PROTEKSI: Pastikan hanya role superadmin yang boleh mereset password UKM
+    if ((req as any).admin.username !== "superadmin") {
+      return res.status(403).json({ message: "Akses ditolak. Hanya Otoritas Kampus yang berwenang mereset password UKM." });
+    }
+
+    const { id_admin, passwordNew } = req.body;
+
+    if (!id_admin || !passwordNew) {
+      return res.status(400).json({ message: "ID Admin dan password baru wajib dilampirkan." });
+    }
+
+    if (passwordNew.trim().length === 0) {
+      return res.status(400).json({ message: "Password baru tidak boleh kosong." });
+    }
+
+    const cleanIdAdmin = parseInt(id_admin, 10);
+    if (isNaN(cleanIdAdmin)) {
+      return res.status(400).json({ message: "ID Admin tidak valid." });
+    }
+
+    // Ambil data admin ormawa untuk logging
+    db.get(
+      "SELECT a.username, o.nama_ormawa, a.id_ormawa FROM admin_ormawa a JOIN master_ormawa o ON a.id_ormawa = o.id_ormawa WHERE a.id_admin = ?",
+      [cleanIdAdmin],
+      (err, row: any) => {
+        try {
+          if (err) {
+            console.error("Database query error in resetUserPassword:", err.message);
+            return res.status(500).json({ message: "Gagal menanyakan data admin ke basis data." });
+          }
+
+          if (!row) {
+            return res.status(404).json({ message: "Admin ORMAWA tidak ditemukan." });
+          }
+
+          const targetUser = row.username;
+          const targetOrmawa = row.nama_ormawa;
+
+          // Hash password baru menggunakan bcryptjs
+          const hash = bcrypt.hashSync(passwordNew, 10);
+
+          db.run(
+            "UPDATE admin_ormawa SET password_hash = ? WHERE id_admin = ?",
+            [hash, cleanIdAdmin],
+            function (errUpdate) {
+              try {
+                if (errUpdate) {
+                  console.error("Gagal mereset sandi:", errUpdate.message);
+                  return res.status(500).json({ message: "Gagal memperbarui password di database." });
+                }
+
+                // Tulis audit log secara non-blocking
+                createAuditLog(
+                  "superadmin",
+                  "RESET_PASSWORD_ADMIN",
+                  targetUser,
+                  `Super Admin mereset password administrator ORMAWA "${targetOrmawa}" (${targetUser})`,
+                  row.id_ormawa
+                ).catch((auditErr) => {
+                  console.error("Gagal menulis audit log:", auditErr);
+                });
+
+                return res.status(200).json({
+                  success: true,
+                  message: `Kata sandi administrator ORMAWA "${targetOrmawa}" berhasil di-reset.`
+                });
+              } catch (innerErr) {
+                console.error("Error in resetUserPassword db.run callback block:", innerErr);
+                return res.status(500).json({ message: "Terjadi kesalahan internal server saat mereset kata sandi." });
+              }
+            }
+          );
+        } catch (innerErr) {
+          console.error("Error in resetUserPassword db.get callback block:", innerErr);
+          return res.status(500).json({ message: "Terjadi kesalahan internal server saat mencari admin." });
+        }
+      }
+    );
+
+  } catch (error) {
+    console.error("Reset password error:", error);
+    return res.status(500).json({ message: "Terjadi kesalahan internal server." });
   }
 }
