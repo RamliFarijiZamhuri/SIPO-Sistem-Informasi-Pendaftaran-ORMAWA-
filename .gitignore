@@ -6,3 +6,25 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# SQLite Database and Journals
+*.sqlite
+*.sqlite-journal
+*.db
+*.db-journal
+ormawa.sqlite
+
+# IDE and Editors
+.vscode/
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.swp
+
+# OS Files
+Thumbs.db
+
+# TypeScript cache
+*.tsbuildinfo

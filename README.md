@@ -14,7 +14,7 @@ SIPO dibagi menjadi beberapa modul fungsional utama berdasarkan peran pengguna:
 *   **Formulir Pendaftaran Interaktif**: Calon anggota dapat mengisi informasi akademis lengkap (NIM, Nama, Jurusan, Email, Alasan Bergabung) serta memilih ORMAWA yang dituju.
 *   **Aman & Terisolasi**: Berkas yang dikirim akan otomatis masuk ke database sub-tenant ORMAWA bersangkutan tanpa bisa diakses oleh admin ORMAWA lain.
 *   **Drag-and-Drop KTM Berkas**: Input Kartu Tanda Mahasiswa (KTM) yang tangguh mendukung metode *drag-and-drop* atau eksplorer berkas berformat gambar (JPG/PNG) atau PDF, dengan batas maksimal ukuran file 2MB demi efisiensi dan keandalan data.
-*   **Pengecekan Status Seleksi Real-time**: Mahasiswa dapat memasukkan NIM 10 digit dan memilih ORMAWA untuk mengetahui status kelulusan seleksi administrasi mereka secara instan (**Pending / Lolos / Ditolak**).
+*   **Pengecekan Status Seleksi Real-time**: Mahasiswa dapat memasukkan NIM 15 digit dan memilih ORMAWA untuk mengetahui status kelulusan seleksi administrasi mereka secara instan (**Pending / Lolos / Ditolak**).
 
 ### 2. Panel Admin Pengurus ORMAWA (Tenants)
 *   **Autentikasi Terisolasi**: Setiap ORMAWA memegang kendali atas kredensial masuk pengurusnya sendiri.

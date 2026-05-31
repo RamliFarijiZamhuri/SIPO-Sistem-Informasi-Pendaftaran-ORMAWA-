@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from "express";
 import crypto from "crypto";
 import { db, hashPassword, createAuditLog } from "./database.js";
+import { sendMockEmail } from "./emailService.js";
 
 // Secret key untuk penandatanganan token JWT-like stateless session
 const JWT_SECRET = process.env.JWT_SECRET || "ormawa_super_secret_key_session_2026_993";
@@ -470,11 +471,40 @@ export function updateStatusSeleksi(req: Request, res: Response) {
         return res.status(404).json({ message: "Data pendaftar tidak ditemukan atau Anda tidak memiliki hak akses." });
       }
 
-      return res.status(200).json({
-        success: true,
-        message: `Berhasil mengubah status seleksi pendaftar ID ${pendaftaranId} menjadi: ${status}.`,
-        updatedId: pendaftaranId,
-        newStatus: status
+      // Fetch student details to trigger simulated email notification
+      const studentQuery = `
+        SELECT p.nama, p.email, o.nama_ormawa 
+        FROM pendaftaran p 
+        JOIN master_ormawa o ON p.id_ormawa = o.id_ormawa 
+        WHERE p.id_pendaftaran = ? AND p.id_ormawa = ?
+      `;
+
+      db.get(studentQuery, [pendaftaranId, adminOrmawaId], (errRow, row: any) => {
+        if (errRow || !row) {
+          console.error("Gagal mendapatkan rincian siswa untuk pengiriman email:", errRow?.message);
+          return res.status(200).json({
+            success: true,
+            message: `Berhasil mengubah status seleksi pendaftar ID ${pendaftaranId} menjadi: ${status}, namun sistem gagal memuat metadata email.`,
+            updatedId: pendaftaranId,
+            newStatus: status
+          });
+        }
+
+        // Jalankan pemicu simulasi surel (mock outbound email)
+        const emailLog = sendMockEmail({
+          to: row.email,
+          recipientName: row.nama,
+          ormawaName: row.nama_ormawa,
+          status: status as any
+        });
+
+        return res.status(200).json({
+          success: true,
+          message: `Berhasil mengubah status seleksi pendaftar ID ${pendaftaranId} menjadi: ${status} dan email notifikasi berhasil dikirim ke ${row.email}.`,
+          updatedId: pendaftaranId,
+          newStatus: status,
+          emailSent: emailLog
+        });
       });
     });
     stmt.finalize();

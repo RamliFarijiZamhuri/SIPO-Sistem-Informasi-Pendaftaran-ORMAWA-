@@ -30,7 +30,7 @@ export default function Navbar({ activeTab, setActiveTab, isAdminLoggedIn, onLog
               ORMAWA <span className="text-teal-400">Pendaftaran</span>
             </h1>
             <p className="text-2xs text-slate-400 leading-none">
-              Sistem Informasi Pendaftaran Online • v1.0
+              Sistem Informasi Pendaftaran Online • v1.1
             </p>
           </div>
           <div className="sm:hidden">

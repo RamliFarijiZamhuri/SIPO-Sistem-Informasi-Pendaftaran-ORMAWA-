@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS admin_ormawa (
 -- 3. Tabel Pendaftaran
 CREATE TABLE IF NOT EXISTS pendaftaran (
     id_pendaftaran INTEGER PRIMARY KEY AUTOINCREMENT,
-    nim VARCHAR(10) NOT NULL,
+    nim VARCHAR(15) NOT NULL,
     nama VARCHAR(150) NOT NULL,
     jurusan VARCHAR(100) NOT NULL,
     email VARCHAR(100) NOT NULL,
@@ -31,9 +31,9 @@ CREATE TABLE IF NOT EXISTS pendaftaran (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (id_ormawa) REFERENCES master_ormawa (id_ormawa) ON DELETE CASCADE,
     
-    -- Validasi NIM minimal 1 hingga 10 digit angka saja
+    -- Validasi NIM minimal 1 hingga 15 digit angka saja
     CONSTRAINT valid_nim CHECK (
-        length(nim) <= 10 AND 
+        length(nim) <= 15 AND 
         nim GLOB '[0-9]*' AND
         length(nim) >= 1
     ),
