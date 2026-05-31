@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { Plus, Trash2, Layers, Shield, Send, Loader2, CheckCircle, AlertCircle, RefreshCw } from "lucide-react";
+import Swal from "sweetalert2";
 
 interface SuperAdminDashboardProps {
   adminToken: string;
@@ -96,6 +97,23 @@ export default function SuperAdminDashboard({ adminToken, adminUsername, onLogou
         throw new Error(result.message || "Gagal menyimpan Ormawa.");
       }
 
+      // Pemicu SweetAlert2 Toast
+      const Toast = Swal.mixin({
+        toast: true,
+        position: "top-end",
+        showConfirmButton: false,
+        timer: 3000,
+        timerProgressBar: true,
+        didOpen: (toast) => {
+          toast.addEventListener("mouseenter", Swal.stopTimer);
+          toast.addEventListener("mouseleave", Swal.resumeTimer);
+        }
+      });
+      Toast.fire({
+        icon: "success",
+        title: `ORMAWA "${namaOrmawaInput.trim()}" Berhasil Ditambahkan!`
+      });
+
       setFeedback({
         status: "success",
         message: result.message || "Berhasil mendaftarkan ORMAWA baru!"
@@ -112,6 +130,12 @@ export default function SuperAdminDashboard({ adminToken, adminUsername, onLogou
 
     } catch (err: any) {
       console.error(err);
+      Swal.fire({
+        title: "Gagal Menyimpan",
+        text: err.message || "Gagal menyimpan Ormawa.",
+        icon: "error",
+        confirmButtonColor: "#ef4444"
+      });
       setFeedback({
         status: "error",
         message: err.message || "Koneksi ke sistem bermasalah."
@@ -123,43 +147,65 @@ export default function SuperAdminDashboard({ adminToken, adminUsername, onLogou
 
   // Delete Handler Hapus Ormawa Cascaded
   const handleDeleteOrmawa = async (idOrmawa: number, namaOrmawa: string) => {
-    const confirmation = window.confirm(
-      `PERINGATAN KERAS!\n\nApakah Anda yakin ingin menghapus ORMAWA "${namaOrmawa}" secara permanen?\n\nTindakan ini AKAN MENGHAPUS:\n1. Akun administrator ORMAWA bersangkutan.\n2. Seluruh data pendaftaran mahasiswa seleksi di dalamnya.\n3. Seluruh logs audit keamanan terkait.\n\nTindakan ini tidak dapat dibatalkan!`
-    );
+    Swal.fire({
+      title: "Apakah Anda Yakin?",
+      text: `ORMAWA "${namaOrmawa}" dan seluruh data pendaftaran di dalamnya akan dihapus secara permanen dari sistem!`,
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonColor: "#ef4444", // Merah kontras (Bahaya)
+      cancelButtonColor: "#64748b", // Abu-abu slate (Aman)
+      confirmButtonText: "Ya, Hapus!",
+      cancelButtonText: "Batal",
+      reverseButtons: true
+    }).then(async (swalResult) => {
+      if (swalResult.isConfirmed) {
+        setLoading(true);
+        try {
+          const response = await fetch(`/api/super/ormawa/${idOrmawa}`, {
+            method: "DELETE",
+            headers: {
+              "Authorization": `Bearer ${adminToken}`
+            }
+          });
 
-    if (!confirmation) return;
+          const result = await response.json();
 
-    setLoading(true);
-    try {
-      const response = await fetch(`/api/super/ormawa/${idOrmawa}`, {
-        method: "DELETE",
-        headers: {
-          "Authorization": `Bearer ${adminToken}`
+          if (!response.ok) {
+            throw new Error(result.message || "Gagal menghapus Ormawa.");
+          }
+
+          // Munculkan pop-up sukses penutup
+          Swal.fire({
+            title: "Terhapus!",
+            text: `ORMAWA "${namaOrmawa}" telah berhasil dihapus dari sistem beserta seluruh anggotanya.`,
+            icon: "success",
+            confirmButtonColor: "#14b8a6"
+          });
+
+          setFeedback({
+            status: "success",
+            message: result.message || `ORMAWA "${namaOrmawa}" beserta seluruh datanya berhasil dihapus.`
+          });
+
+          // Segarkan list Ormawa dinamis via AJAX
+          fetchOrmawasAndAdmins();
+
+        } catch (err: any) {
+          console.error(err);
+          Swal.fire({
+            title: "Gagal Menghapus",
+            text: err.message || "Terjadi kesalahan saat menghapus ORMAWA.",
+            icon: "error",
+            confirmButtonColor: "#ef4444"
+          });
+          setFeedback({
+            status: "error",
+            message: err.message || "Terjadi kesalahan saat menghapus ORMAWA."
+          });
+          setLoading(false);
         }
-      });
-
-      const result = await response.json();
-
-      if (!response.ok) {
-        throw new Error(result.message || "Gagal menghapus Ormawa.");
       }
-
-      setFeedback({
-        status: "success",
-        message: result.message || `ORMAWA "${namaOrmawa}" beserta seluruh datanya berhasil dihapus.`
-      });
-
-      // Segarkan list Ormawa
-      fetchOrmawasAndAdmins();
-
-    } catch (err: any) {
-      console.error(err);
-      setFeedback({
-        status: "error",
-        message: err.message || "Terjadi kesalahan saat menghapus ORMAWA."
-      });
-      setLoading(false);
-    }
+    });
   };
 
   return (
