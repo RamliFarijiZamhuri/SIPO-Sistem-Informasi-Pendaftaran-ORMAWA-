@@ -126,7 +126,6 @@ export default function App() {
         activeTab={activeTab}
         setActiveTab={setActiveTab}
         isAdminLoggedIn={!!adminUser}
-        onLogout={handleLogout}
       />
 
       {/* Main Content Area */}

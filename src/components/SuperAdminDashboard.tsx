@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { Plus, Trash2, Layers, Shield, Send, Loader2, CheckCircle, AlertCircle, RefreshCw, KeyRound, Settings, X, Eye, EyeOff } from "lucide-react";
+import { Plus, Trash2, Layers, Shield, Send, Loader2, CheckCircle, AlertCircle, RefreshCw, KeyRound, Settings, X, Eye, EyeOff, LogOut } from "lucide-react";
 import Swal from "sweetalert2";
 
 interface SuperAdminDashboardProps {
@@ -428,13 +428,6 @@ export default function SuperAdminDashboard({ adminUsername, onLogout }: SuperAd
             <RefreshCw className={`h-3.5 w-3.5 ${loading && "animate-spin"}`} />
             <span>Segarkan List</span>
           </button>
-
-          <button
-            onClick={onLogout}
-            className="flex items-center gap-1.5 rounded-lg bg-red-500 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-red-400 cursor-pointer"
-          >
-            Keluar Sesi
-          </button>
         </div>
       </div>
 
@@ -650,6 +643,32 @@ export default function SuperAdminDashboard({ adminUsername, onLogout }: SuperAd
           </div>
         </div>
 
+      </div>
+
+      {/* Panel Sesi & Tombol Keluar Super Admin (ditempatkan di bagian bawah, bukan kanan atas) */}
+      <div className="rounded-lg bg-surface border border-border shadow-card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-primary-subtle border border-primary-border text-primary">
+            <Shield className="h-5 w-5" aria-hidden="true" />
+          </div>
+          <div>
+            <p className="text-sm font-bold text-text-primary">
+              Sesi Aktif: <span className="text-primary">{adminUsername}</span> (Super Admin)
+            </p>
+            <p className="text-xs text-text-secondary">
+              Otoritas Kampus Rektorat • Keluar sesi akan mencabut token autentikasi Anda secara permanen.
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={onLogout}
+          className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-md border border-danger-border bg-danger-bg px-4 py-2 text-xs font-bold text-danger-text hover:bg-danger hover:text-danger-foreground transition cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+        >
+          <LogOut className="h-4 w-4" aria-hidden="true" />
+          <span>Keluar Sesi Admin</span>
+        </button>
       </div>
 
       {/* Modal Pengaturan Akun - Ganti Password Mandiri */}

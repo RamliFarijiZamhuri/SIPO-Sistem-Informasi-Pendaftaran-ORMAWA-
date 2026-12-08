@@ -5,10 +5,9 @@ interface NavbarProps {
   activeTab: string;
   setActiveTab: (tab: string) => void;
   isAdminLoggedIn: boolean;
-  onLogout: () => void;
 }
 
-export default function Navbar({ activeTab, setActiveTab, isAdminLoggedIn, onLogout }: NavbarProps) {
+export default function Navbar({ activeTab, setActiveTab, isAdminLoggedIn }: NavbarProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const handleTabClick = (tab: string) => {
@@ -97,17 +96,6 @@ export default function Navbar({ activeTab, setActiveTab, isAdminLoggedIn, onLog
           </button>
         </nav>
 
-        {/* Tombol Logout Desktop */}
-        {isAdminLoggedIn && activeTab === "admin" && (
-          <button
-            type="button"
-            onClick={onLogout}
-            className="hidden md:inline-flex min-h-[40px] items-center rounded-sm bg-danger hover:bg-danger-hover px-3.5 py-1.5 text-xs font-bold text-danger-foreground transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-gold"
-          >
-            Keluar Admin
-          </button>
-        )}
-
         {/* Hamburger Menu Button - Mobile */}
         <button
           type="button"
@@ -179,22 +167,6 @@ export default function Navbar({ activeTab, setActiveTab, isAdminLoggedIn, onLog
               <ShieldCheck className="h-4 w-4" aria-hidden="true" />
               <span>Portal Admin{isAdminLoggedIn ? " (Aktif)" : ""}</span>
             </button>
-
-            {isAdminLoggedIn && activeTab === "admin" && (
-              <>
-                <div className="border-t border-border-inverse my-2" />
-                <button
-                  type="button"
-                  onClick={() => {
-                    onLogout();
-                    setMobileMenuOpen(false);
-                  }}
-                  className="min-h-[44px] flex items-center gap-2 rounded-sm px-4 py-3 text-sm font-bold text-danger-foreground bg-danger hover:bg-danger-hover transition-all w-full text-left cursor-pointer"
-                >
-                  <span>Keluar Admin</span>
-                </button>
-              </>
-            )}
           </nav>
         </div>
       )}

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { Download, Search, CheckCircle, XCircle, AlertCircle, Eye, RefreshCw, Layers, ShieldCheck, Trash2, History, Mail, Loader2, SlidersHorizontal, Save } from "lucide-react";
+import { Download, Search, CheckCircle, XCircle, AlertCircle, Eye, RefreshCw, Layers, ShieldCheck, Trash2, History, Mail, Loader2, SlidersHorizontal, Save, LogOut } from "lucide-react";
 import { Pendaftar, StatusSeleksi, Ormawa } from "../types.js";
 import Swal from "sweetalert2";
 
@@ -974,6 +974,32 @@ export default function AdminDashboard({ adminUsername, adminNamaOrmawa, onLogou
           </div>
         </>
       )}
+
+      {/* Panel Sesi & Tombol Keluar Admin (ditempatkan di bagian bawah, bukan kanan atas) */}
+      <div className="rounded-lg bg-surface border border-border shadow-card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-primary-subtle border border-primary-border text-primary">
+            <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+          </div>
+          <div>
+            <p className="text-sm font-bold text-text-primary">
+              Sesi Aktif: <span className="text-primary">{adminUsername}</span>
+            </p>
+            <p className="text-xs text-text-secondary">
+              Pengurus {adminNamaOrmawa} • Keluar sesi akan mencabut token autentikasi Anda dari server.
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={onLogout}
+          className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-md border border-danger-border bg-danger-bg px-4 py-2 text-xs font-bold text-danger-text hover:bg-danger hover:text-danger-foreground transition cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+        >
+          <LogOut className="h-4 w-4" aria-hidden="true" />
+          <span>Keluar Sesi Admin</span>
+        </button>
+      </div>
 
       {/* Modal Tinjau Berkas KTM (Komponen Dalam) */}
       {selectedKtm && (
