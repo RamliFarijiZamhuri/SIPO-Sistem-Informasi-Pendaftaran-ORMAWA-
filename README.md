@@ -149,7 +149,7 @@ Agar arsitektur proyek dipahami secara transparan dan realistis untuk kebutuhan 
 
 * **Super Admin (Rektorat/Kampus)**: `superadmin` / `superadmin123`
 * **Admin BEM Universitas**: `admin_bem` / `bem123`
-* **Admin HMTI**: `admin_hmti` / `hmti123`
+* **Admin HIMTIF**: `admin_himtif` / `himtif123`
 * **Admin MAPALA**: `admin_mapala` / `mapala123`
 
 > Segera ubah kata sandi default dan `JWT_SECRET` sebelum digunakan di lingkungan produksi.

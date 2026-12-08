@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { Ormawa } from "../types.js";
 import Swal from "sweetalert2";
+import RateLimitModal from "./RateLimitModal.js";
 
 export interface SubmittedRegistrationSummary {
   nim: string;
@@ -76,6 +77,7 @@ export default function PendaftaranForm({
   // State validasi per kolom ("Reward Early, Punish Late")
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<FieldName, string>>>({});
   const [submitError, setSubmitError] = useState("");
+  const [rateLimitMessage, setRateLimitMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   // Ringkasan pendaftaran terakhir yang berhasil dikirim
@@ -376,6 +378,14 @@ export default function PendaftaranForm({
       });
 
       const result = await response.json();
+
+      if (response.status === 429) {
+        setRateLimitMessage(
+          result.message ||
+            "Terlalu banyak permintaan dari perangkat Anda. Silakan tunggu beberapa menit sebelum mencoba lagi."
+        );
+        return;
+      }
 
       if (!response.ok) {
         throw new Error(result.message || "Gagal mengirimkan pendaftaran.");
@@ -1157,6 +1167,13 @@ export default function PendaftaranForm({
           </div>
         </form>
       </section>
+
+      {/* Modal Ngambang Batas Percobaan (HTTP 429) */}
+      <RateLimitModal
+        open={Boolean(rateLimitMessage)}
+        message={rateLimitMessage}
+        onClose={() => setRateLimitMessage("")}
+      />
     </div>
   );
 }

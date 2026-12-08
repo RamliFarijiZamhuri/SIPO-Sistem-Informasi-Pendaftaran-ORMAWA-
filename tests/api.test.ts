@@ -265,7 +265,7 @@ describe("B. Isolasi Multi-Tenant (Anti-IDOR)", () => {
 
     const loginHmti = await request(app)
       .post("/api/admin/login")
-      .send({ username: "admin_hmti", password: "hmti123" });
+      .send({ username: "admin_himtif", password: "himtif123" });
     expect(loginHmti.status).toBe(200);
     cookieHmti = extractAuthCookie(loginHmti.headers["set-cookie"]);
   });
@@ -351,7 +351,7 @@ describe("C. Autentikasi Cookie HttpOnly, Token Revocation & Rate Limiting", () 
   it("mencabut sesi aktif admin ORMAWA seketika saat Super Admin mereset passwordnya", async () => {
     const loginHmti = await request(app)
       .post("/api/admin/login")
-      .send({ username: "admin_hmti", password: "hmti123" });
+      .send({ username: "admin_himtif", password: "himtif123" });
     expect(loginHmti.status).toBe(200);
     const cookieHmti = extractAuthCookie(loginHmti.headers["set-cookie"]);
 
@@ -364,17 +364,17 @@ describe("C. Autentikasi Cookie HttpOnly, Token Revocation & Rate Limiting", () 
     const resetRes = await request(app)
       .post("/api/super/reset-password")
       .set("Cookie", cookieSuper)
-      .send({ id_admin: 2, passwordNew: "hmti_baru_2026" });
+      .send({ id_admin: 2, passwordNew: "himtif_baru_2026" });
     expect(resetRes.status).toBe(200);
 
-    // Sesi lama admin_hmti harus langsung invalid (401)
+    // Sesi lama admin_himtif harus langsung invalid (401)
     const hmtiAfterReset = await request(app).get("/api/admin/me").set("Cookie", cookieHmti);
     expect(hmtiAfterReset.status).toBe(401);
 
     // Login dengan sandi baru berhasil (200)
     const relogin = await request(app)
       .post("/api/admin/login")
-      .send({ username: "admin_hmti", password: "hmti_baru_2026" });
+      .send({ username: "admin_himtif", password: "himtif_baru_2026" });
     expect(relogin.status).toBe(200);
   });
 

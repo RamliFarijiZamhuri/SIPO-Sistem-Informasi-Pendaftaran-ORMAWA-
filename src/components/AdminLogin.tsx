@@ -13,6 +13,7 @@ import {
   KeyRound
 } from "lucide-react";
 import { Admin } from "../types.js";
+import RateLimitModal from "./RateLimitModal.js";
 
 interface AdminLoginProps {
   onLoginSuccess: (admin: Admin) => void;
@@ -23,6 +24,7 @@ export default function AdminLogin({ onLoginSuccess }: AdminLoginProps) {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [rateLimitMessage, setRateLimitMessage] = useState("");
 
   // State untuk toggle visibilitas password
   const [showPassword, setShowPassword] = useState(false);
@@ -52,6 +54,14 @@ export default function AdminLogin({ onLoginSuccess }: AdminLoginProps) {
       });
 
       const result = await response.json();
+
+      if (response.status === 429) {
+        setRateLimitMessage(
+          result.message ||
+            "Terlalu banyak percobaan login atau pengecekan status. Silakan tunggu 15 menit sebelum mencoba lagi."
+        );
+        return;
+      }
 
       if (!response.ok) {
         throw new Error(result.message || "Gagal masuk sebagai admin.");
@@ -257,10 +267,10 @@ export default function AdminLogin({ onLoginSuccess }: AdminLoginProps) {
               </span>
             </div>
             <div className="rounded-sm bg-surface border border-border p-2.5">
-              <strong className="text-text-primary block">2. HMTI (Informatika)</strong>
+              <strong className="text-text-primary block">2. HIMTIF (Informatika)</strong>
               <span className="block mt-1 tabular-nums">
-                User: <code className="font-mono font-bold text-primary">admin_hmti</code> • Pass:{" "}
-                <code className="font-mono font-bold text-text-primary">hmti123</code>
+                User: <code className="font-mono font-bold text-primary">admin_himtif</code> • Pass:{" "}
+                <code className="font-mono font-bold text-text-primary">himtif123</code>
               </span>
             </div>
             <div className="rounded-sm bg-surface border border-border p-2.5">
@@ -280,6 +290,13 @@ export default function AdminLogin({ onLoginSuccess }: AdminLoginProps) {
           </div>
         </div>
       </div>
+
+      {/* Modal Ngambang Batas Percobaan (HTTP 429) */}
+      <RateLimitModal
+        open={Boolean(rateLimitMessage)}
+        message={rateLimitMessage}
+        onClose={() => setRateLimitMessage("")}
+      />
     </section>
   );
 }

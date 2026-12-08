@@ -9,12 +9,37 @@ import SuperAdminDashboard from "./components/SuperAdminDashboard.js";
 import { Admin } from "./types.js";
 import { GraduationCap, Loader2 } from "lucide-react";
 
+const VALID_TABS = ["katalog", "daftar", "cek-status", "admin"] as const;
+
+function getInitialTabFromHash(): string {
+  if (typeof window === "undefined") return "katalog";
+  const hash = window.location.hash.replace(/^#/, "").trim();
+  return (VALID_TABS as readonly string[]).includes(hash) ? hash : "katalog";
+}
+
 export default function App() {
-  const [activeTab, setActiveTab] = useState("katalog");
+  const [activeTab, setActiveTabState] = useState<string>(getInitialTabFromHash);
   const [preselectedOrmawaId, setPreselectedOrmawaId] = useState<string>("");
   const [cekStatusPrefill, setCekStatusPrefill] = useState<CekStatusPrefill | null>(null);
   const [adminUser, setAdminUser] = useState<Admin | null>(null);
   const [checkingSession, setCheckingSession] = useState(true);
+
+  const setActiveTab = (tab: string) => {
+    const safeTab = (VALID_TABS as readonly string[]).includes(tab) ? tab : "katalog";
+    setActiveTabState(safeTab);
+    if (typeof window !== "undefined" && window.location.hash !== `#${safeTab}`) {
+      window.history.replaceState(null, "", `#${safeTab}`);
+    }
+  };
+
+  // Sinkronkan tab dengan URL hash agar refresh halaman / navigasi browser tidak melompat kembali ke katalog
+  useEffect(() => {
+    const onHashChange = () => {
+      setActiveTabState(getInitialTabFromHash());
+    };
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, []);
 
   // Memulihkan sesi login Admin langsung dari server menggunakan HttpOnly Cookie (tanpa localStorage)
   useEffect(() => {
@@ -42,6 +67,7 @@ export default function App() {
   // Handler Sukses Login Admin
   const handleLoginSuccess = (admin: Admin) => {
     setAdminUser(admin);
+    setActiveTab("admin");
   };
 
   // Handler Logout / Keluar Sesi Admin (mencabut token di server + menghapus HttpOnly Cookie)

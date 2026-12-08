@@ -14,6 +14,7 @@ import {
   FileSearch
 } from "lucide-react";
 import { StatusSeleksi, Ormawa } from "../types.js";
+import RateLimitModal from "./RateLimitModal.js";
 
 interface StatusData {
   nim: string;
@@ -53,6 +54,7 @@ export default function CekStatus({ initialSearch }: CekStatusProps) {
   const [loading, setLoading] = useState(false);
   const [searchResult, setSearchResult] = useState<StatusData | null>(null);
   const [errorState, setErrorState] = useState<{ type: "not_found" | "network"; message: string } | null>(null);
+  const [rateLimitMessage, setRateLimitMessage] = useState("");
 
   const ormawaRef = useRef<HTMLSelectElement>(null);
   const nimRef = useRef<HTMLInputElement>(null);
@@ -158,6 +160,14 @@ export default function CekStatus({ initialSearch }: CekStatusProps) {
         { credentials: "include" }
       );
       const result = await response.json();
+
+      if (response.status === 429) {
+        setRateLimitMessage(
+          result.message ||
+            "Terlalu banyak percobaan login atau pengecekan status. Silakan tunggu 15 menit sebelum mencoba lagi."
+        );
+        return;
+      }
 
       if (!response.ok) {
         const isNotFoundOrInput = response.status === 404 || response.status === 400;
@@ -726,6 +736,13 @@ export default function CekStatus({ initialSearch }: CekStatusProps) {
           </div>
         )}
       </section>
+
+      {/* Modal Ngambang Batas Percobaan (HTTP 429) */}
+      <RateLimitModal
+        open={Boolean(rateLimitMessage)}
+        message={rateLimitMessage}
+        onClose={() => setRateLimitMessage("")}
+      />
     </div>
   );
 }

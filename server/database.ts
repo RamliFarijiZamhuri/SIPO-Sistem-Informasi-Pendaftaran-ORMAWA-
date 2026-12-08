@@ -241,7 +241,7 @@ export async function initializeDatabase(): Promise<void> {
         kuota: 50
       },
       {
-        nama: "HMTI (Himpunan Teknik Informatika)",
+        nama: "HIMTIF (Himpunan Mahasiswa Teknik Informatika)",
         deskripsi: "Wadah pengembangan minat bakat akademis maupun organisatoris mahasiswa program studi Teknik Informatika.",
         visi_misi: "Mencetak talenta teknologi informasi yang unggul dalam riset, rekayasa perangkat lunak, dan solidaritas himpunan.",
         syarat: "Mahasiswa aktif Prodi Teknik Informatika/Ilmu Komputer, melampirkan KTM aktif, memiliki minat pengembangan teknologi dan kerja tim.",
@@ -273,7 +273,7 @@ export async function initializeDatabase(): Promise<void> {
     // Seeding Admin_Ormawa dengan standar bcryptjs
     const listAdmins = [
       { username: "admin_bem", pass: "bem123", ormawaId: 1 },
-      { username: "admin_hmti", pass: "hmti123", ormawaId: 2 },
+      { username: "admin_himtif", pass: "himtif123", ormawaId: 2 },
       { username: "admin_mapala", pass: "mapala123", ormawaId: 3 }
     ];
 
@@ -287,7 +287,7 @@ export async function initializeDatabase(): Promise<void> {
     console.log("------------------------------------------------------------------");
     console.log("SEEDING ADMIN UNTUK MULTI-ORMAWA BERHASIL!");
     console.log("1. BEM Admin: username 'admin_bem', password: 'bem123'");
-    console.log("2. HMTI Admin: username 'admin_hmti', password: 'hmti123'");
+    console.log("2. HIMTIF Admin: username 'admin_himtif', password: 'himtif123'");
     console.log("3. MAPALA Admin: username 'admin_mapala', password: 'mapala123'");
     console.log("------------------------------------------------------------------");
   }
