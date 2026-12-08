@@ -1,15 +1,24 @@
 import React, { useState, useEffect } from "react";
-import { Download, Search, CheckCircle, XCircle, AlertCircle, Eye, RefreshCw, Layers, ShieldCheck, Trash2, History, Mail, Send } from "lucide-react";
-import { Pendaftar, StatusSeleksi } from "../types.js";
+import { Download, Search, CheckCircle, XCircle, AlertCircle, Eye, RefreshCw, Layers, ShieldCheck, Trash2, History, Mail, Loader2, SlidersHorizontal, Save } from "lucide-react";
+import { Pendaftar, StatusSeleksi, Ormawa } from "../types.js";
 import Swal from "sweetalert2";
 
 interface AdminDashboardProps {
-  adminToken: string;
   adminUsername: string;
   adminNamaOrmawa: string;
+  onLogout: () => void;
 }
 
-export default function AdminDashboard({ adminToken, adminUsername, adminNamaOrmawa }: AdminDashboardProps) {
+interface SelectedKtmState {
+  id_pendaftaran: number;
+  nim: string;
+  nama: string;
+  payload: string | null;
+  loading: boolean;
+  error: string;
+}
+
+export default function AdminDashboard({ adminUsername, adminNamaOrmawa, onLogout }: AdminDashboardProps) {
   const [pendaftarList, setPendaftarList] = useState<Pendaftar[]>([]);
   const [filteredList, setFilteredList] = useState<Pendaftar[]>([]);
   const [loading, setLoading] = useState(false);
@@ -22,24 +31,127 @@ export default function AdminDashboard({ adminToken, adminUsername, adminNamaOrm
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("All");
 
-  // State Modal Peninjauan KTM Berkas
-  const [selectedKtm, setSelectedKtm] = useState<{ nim: string; nama: string; payload: string } | null>(null);
+  // State Modal Peninjauan KTM Berkas (Lazy-loaded dari endpoint terpisah)
+  const [selectedKtm, setSelectedKtm] = useState<SelectedKtmState | null>(null);
 
   // State Audit Logs Keamanan baru
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
-  const [dashboardSubTab, setDashboardSubTab] = useState<"pendaftar" | "audit">("pendaftar");
+  const [dashboardSubTab, setDashboardSubTab] = useState<"pendaftar" | "profil" | "audit">("pendaftar");
 
-  // State Modal Notifikasi Email Terkirim (Simulation)
-  const [sentEmailPreview, setSentEmailPreview] = useState<{ id: string; to: string; subject: string; body: string; timestamp: string } | null>(null);
+  // State Profil & Pengaturan Rekrutmen ORMAWA
+  const [ormawaProfile, setOrmawaProfile] = useState<Ormawa | null>(null);
+  const [profileDeskripsi, setProfileDeskripsi] = useState("");
+  const [profileVisiMisi, setProfileVisiMisi] = useState("");
+  const [profileSyarat, setProfileSyarat] = useState("");
+  const [profileTglBuka, setProfileTglBuka] = useState("");
+  const [profileTglTutup, setProfileTglTutup] = useState("");
+  const [profileKuota, setProfileKuota] = useState("50");
+  const [profileIsOpen, setProfileIsOpen] = useState(true);
+  const [profileSaving, setProfileSaving] = useState(false);
 
-  // Ambil Data Audit Log Keamanan dari Server (Protected, Otomatis Penyaringan Khusus Ormawa)
+  // State Modal Notifikasi Email Terkirim (SMTP / Simulation)
+  const [sentEmailPreview, setSentEmailPreview] = useState<{ id: string; to: string; subject: string; body: string; timestamp: string; mode?: "smtp" | "mock" } | null>(null);
+
+  // Ambil Profil & Periode Rekrutmen ORMAWA milik admin aktif
+  const fetchOrmawaProfile = async () => {
+    try {
+      const response = await fetch("/api/admin/ormawa/profil", {
+        credentials: "include"
+      });
+      if (response.status === 401) {
+        onLogout();
+        return;
+      }
+      const result = await response.json();
+      if (response.ok && result.data) {
+        const p: Ormawa = result.data;
+        setOrmawaProfile(p);
+        setProfileDeskripsi(p.deskripsi || "");
+        setProfileVisiMisi(p.visi_misi || "");
+        setProfileSyarat(p.syarat_pendaftaran || "");
+        setProfileTglBuka(p.tgl_buka || "");
+        setProfileTglTutup(p.tgl_tutup || "");
+        setProfileKuota(String(p.kuota_pendaftar ?? 50));
+        setProfileIsOpen(Number(p.is_open ?? 1) === 1);
+      }
+    } catch (err) {
+      console.error("Gagal memuat profil ORMAWA:", err);
+    }
+  };
+
+  // Simpan perubahan Profil, Periode Rekrutmen, dan Kuota ORMAWA
+  const handleSaveOrmawaProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setProfileSaving(true);
+    setFeedback({ status: "idle", message: "" });
+    try {
+      const response = await fetch("/api/admin/ormawa/profil", {
+        method: "PUT",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          deskripsi: profileDeskripsi,
+          visi_misi: profileVisiMisi,
+          syarat_pendaftaran: profileSyarat,
+          tgl_buka: profileTglBuka,
+          tgl_tutup: profileTglTutup,
+          kuota_pendaftar: parseInt(profileKuota, 10),
+          is_open: profileIsOpen ? 1 : 0
+        })
+      });
+
+      if (response.status === 401) {
+        onLogout();
+        return;
+      }
+
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(result.message || "Gagal memperbarui profil organisasi.");
+      }
+
+      Swal.fire({
+        title: "Profil Diperbarui!",
+        text: result.message || "Profil dan jadwal rekrutmen ORMAWA berhasil disimpan.",
+        icon: "success",
+        confirmButtonColor: "#14b8a6"
+      });
+
+      setFeedback({
+        status: "success",
+        message: result.message || "Profil organisasi berhasil diperbarui."
+      });
+      fetchOrmawaProfile();
+      fetchAuditLogs();
+    } catch (err: any) {
+      console.error("Gagal update profil:", err);
+      Swal.fire({
+        title: "Gagal Menyimpan",
+        text: err.message || "Terjadi kesalahan saat memperbarui profil.",
+        icon: "error",
+        confirmButtonColor: "#ef4444"
+      });
+      setFeedback({
+        status: "error",
+        message: err.message || "Gagal memperbarui profil organisasi."
+      });
+    } finally {
+      setProfileSaving(false);
+    }
+  };
+
+  // Ambil Data Audit Log Keamanan dari Server (HttpOnly Cookie, Otomatis Penyaringan Khusus Ormawa)
   const fetchAuditLogs = async () => {
     try {
       const response = await fetch("/api/admin/audit-logs", {
-        headers: {
-          "Authorization": `Bearer ${adminToken}`
-        }
+        credentials: "include"
       });
+      if (response.status === 401) {
+        onLogout();
+        return;
+      }
       const result = await response.json();
       if (response.ok) {
         setAuditLogs(result.data || []);
@@ -49,16 +161,19 @@ export default function AdminDashboard({ adminToken, adminUsername, adminNamaOrm
     }
   };
 
-  // Ambil Data Seluruh Pendaftar dari Server API (Protected, Otomatis Penyaringan Khusus Ormawa)
+  // Ambil Data Seluruh Pendaftar dari Server API (Ringan tanpa kolom Base64 KTM)
   const fetchData = async () => {
     setLoading(true);
     setFeedback({ status: "idle", message: "" });
     try {
       const response = await fetch("/api/admin/pendaftar", {
-        headers: {
-          "Authorization": `Bearer ${adminToken}`
-        }
+        credentials: "include"
       });
+
+      if (response.status === 401) {
+        onLogout();
+        return;
+      }
 
       const result = await response.json();
 
@@ -79,10 +194,59 @@ export default function AdminDashboard({ adminToken, adminUsername, adminNamaOrm
     }
   };
 
+  // Lazy-load berkas KTM hanya saat admin membuka modal pratinjau
+  const handleOpenKtm = async (item: Pendaftar) => {
+    setSelectedKtm({
+      id_pendaftaran: item.id_pendaftaran,
+      nim: item.nim,
+      nama: item.nama,
+      payload: null,
+      loading: true,
+      error: ""
+    });
+
+    try {
+      const response = await fetch(`/api/admin/pendaftar/${item.id_pendaftaran}/ktm`, {
+        credentials: "include"
+      });
+
+      if (response.status === 401) {
+        setSelectedKtm(null);
+        onLogout();
+        return;
+      }
+
+      const result = await response.json();
+      if (!response.ok || !result.data?.berkas_ktm) {
+        throw new Error(result.message || "Gagal memuat berkas KTM dari server.");
+      }
+
+      setSelectedKtm({
+        id_pendaftaran: item.id_pendaftaran,
+        nim: item.nim,
+        nama: item.nama,
+        payload: result.data.berkas_ktm,
+        loading: false,
+        error: ""
+      });
+    } catch (err: any) {
+      console.error("Gagal mengambil KTM:", err);
+      setSelectedKtm({
+        id_pendaftaran: item.id_pendaftaran,
+        nim: item.nim,
+        nama: item.nama,
+        payload: null,
+        loading: false,
+        error: err.message || "Gagal memuat berkas KTM."
+      });
+    }
+  };
+
   useEffect(() => {
     fetchData();
     fetchAuditLogs();
-  }, [adminToken]);
+    fetchOrmawaProfile();
+  }, [adminUsername]);
 
   // Efek Samping untuk Pencarian dan Penyaringan Dinamis di Client
   useEffect(() => {
@@ -112,12 +276,17 @@ export default function AdminDashboard({ adminToken, adminUsername, adminNamaOrm
     try {
       const response = await fetch(`/api/admin/pendaftar/${idPendaftaran}/status`, {
         method: "PATCH",
+        credentials: "include",
         headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${adminToken}`
+          "Content-Type": "application/json"
         },
         body: JSON.stringify({ status: newStatus })
       });
+
+      if (response.status === 401) {
+        onLogout();
+        return;
+      }
 
       const result = await response.json();
 
@@ -184,10 +353,13 @@ export default function AdminDashboard({ adminToken, adminUsername, adminNamaOrm
         try {
           const response = await fetch(`/api/admin/pendaftar/${idPendaftaran}`, {
             method: "DELETE",
-            headers: {
-              "Authorization": `Bearer ${adminToken}`
-            }
+            credentials: "include"
           });
+
+          if (response.status === 401) {
+            onLogout();
+            return;
+          }
 
           const result = await response.json();
 
@@ -233,10 +405,13 @@ export default function AdminDashboard({ adminToken, adminUsername, adminNamaOrm
   const handleExportCSV = async () => {
     try {
       const response = await fetch("/api/admin/pendaftar/export/csv", {
-        headers: {
-          "Authorization": `Bearer ${adminToken}`
-        }
+        credentials: "include"
       });
+
+      if (response.status === 401) {
+        onLogout();
+        return;
+      }
 
       if (!response.ok) {
         throw new Error("Gagal mengunduh file ekspor CSV dari server.");
@@ -369,7 +544,7 @@ export default function AdminDashboard({ adminToken, adminUsername, adminNamaOrm
       )}
 
       {/* Sub-tab navigator */}
-      <div className="flex border-b border-slate-100 pb-px gap-2">
+      <div className="flex flex-wrap border-b border-slate-100 pb-px gap-2">
         <button
           onClick={() => setDashboardSubTab("pendaftar")}
           className={`flex items-center gap-2 px-5 py-3 text-xs font-bold transition border-b-2 cursor-pointer ${
@@ -380,6 +555,20 @@ export default function AdminDashboard({ adminToken, adminUsername, adminNamaOrm
         >
           <Layers className="h-4 w-4 text-emerald-600" />
           <span>Daftar Calon Anggota ({pendaftarList.length})</span>
+        </button>
+        <button
+          onClick={() => {
+            setDashboardSubTab("profil");
+            fetchOrmawaProfile();
+          }}
+          className={`flex items-center gap-2 px-5 py-3 text-xs font-bold transition border-b-2 cursor-pointer ${
+            dashboardSubTab === "profil"
+              ? "border-emerald-500 text-slate-800"
+              : "border-transparent text-slate-400 hover:text-slate-600 hover:border-slate-250"
+          }`}
+        >
+          <SlidersHorizontal className="h-4 w-4 text-emerald-600" />
+          <span>Profil &amp; Rekrutmen</span>
         </button>
         <button
           onClick={() => {
@@ -397,7 +586,159 @@ export default function AdminDashboard({ adminToken, adminUsername, adminNamaOrm
         </button>
       </div>
 
-      {dashboardSubTab === "audit" ? (
+      {dashboardSubTab === "profil" ? (
+        <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 flex flex-col gap-5">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-slate-100 pb-4">
+            <div>
+              <h3 className="text-sm font-extrabold text-slate-800 uppercase tracking-wider">
+                Pengaturan Profil &amp; Periode Rekrutmen ({adminNamaOrmawa})
+              </h3>
+              <p className="text-2xs text-slate-500 mt-0.5">
+                Perubahan yang disimpan di sini akan langsung tampil pada Katalog ORMAWA dan divalidasi otomatis saat mahasiswa mendaftar.
+              </p>
+            </div>
+            {ormawaProfile && (
+              <span className={`inline-flex items-center rounded-full px-3 py-1 text-[11px] font-extrabold border ${
+                ormawaProfile.bisa_daftar
+                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                  : "bg-amber-50 text-amber-700 border-amber-200"
+              }`}>
+                Status Publik: {ormawaProfile.status_pendaftaran} (Sisa {ormawaProfile.sisa_kuota}/{ormawaProfile.kuota_pendaftar})
+              </span>
+            )}
+          </div>
+
+          <form onSubmit={handleSaveOrmawaProfile} className="flex flex-col gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="prof-tgl-buka" className="text-2xs font-bold text-slate-700 uppercase">
+                  Tanggal Buka Rekrutmen <span className="text-red-500">*</span>
+                </label>
+                <input
+                  id="prof-tgl-buka"
+                  type="date"
+                  required
+                  value={profileTglBuka}
+                  onChange={(e) => setProfileTglBuka(e.target.value)}
+                  className="rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-teal-500"
+                />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="prof-tgl-tutup" className="text-2xs font-bold text-slate-700 uppercase">
+                  Tanggal Tutup Rekrutmen <span className="text-red-500">*</span>
+                </label>
+                <input
+                  id="prof-tgl-tutup"
+                  type="date"
+                  required
+                  value={profileTglTutup}
+                  onChange={(e) => setProfileTglTutup(e.target.value)}
+                  className="rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-teal-500"
+                />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="prof-kuota" className="text-2xs font-bold text-slate-700 uppercase">
+                  Kuota Maksimal Pendaftar <span className="text-red-500">*</span>
+                </label>
+                <input
+                  id="prof-kuota"
+                  type="number"
+                  min={1}
+                  max={10000}
+                  required
+                  value={profileKuota}
+                  onChange={(e) => setProfileKuota(e.target.value)}
+                  className="rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-teal-500"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+              <div>
+                <span className="text-xs font-bold text-slate-800 block">Status Pendaftaran Aktif</span>
+                <span className="text-2xs text-slate-500">
+                  Nonaktifkan jika ingin menutup pendaftaran sementara secara manual di luar jadwal tanggal.
+                </span>
+              </div>
+              <label className="inline-flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={profileIsOpen}
+                  onChange={(e) => setProfileIsOpen(e.target.checked)}
+                  className="h-4 w-4 accent-teal-600 cursor-pointer"
+                />
+                <span className="text-xs font-bold text-slate-700">
+                  {profileIsOpen ? "Dibuka" : "Ditutup"}
+                </span>
+              </label>
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="prof-deskripsi" className="text-2xs font-bold text-slate-700 uppercase">
+                Deskripsi Organisasi
+              </label>
+              <textarea
+                id="prof-deskripsi"
+                rows={3}
+                value={profileDeskripsi}
+                onChange={(e) => setProfileDeskripsi(e.target.value)}
+                placeholder="Gambaran singkat tentang organisasi Anda..."
+                className="rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs text-slate-800 outline-none focus:border-teal-500 resize-y"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="prof-visi-misi" className="text-2xs font-bold text-slate-700 uppercase">
+                Visi &amp; Misi
+              </label>
+              <textarea
+                id="prof-visi-misi"
+                rows={3}
+                value={profileVisiMisi}
+                onChange={(e) => setProfileVisiMisi(e.target.value)}
+                placeholder="Tuliskan visi dan misi utama organisasi..."
+                className="rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs text-slate-800 outline-none focus:border-teal-500 resize-y"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="prof-syarat" className="text-2xs font-bold text-slate-700 uppercase">
+                Syarat Pendaftaran
+              </label>
+              <textarea
+                id="prof-syarat"
+                rows={3}
+                value={profileSyarat}
+                onChange={(e) => setProfileSyarat(e.target.value)}
+                placeholder="Contoh: Mahasiswa aktif minimal semester 2, melampirkan KTM aktif..."
+                className="rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs text-slate-800 outline-none focus:border-teal-500 resize-y"
+              />
+            </div>
+
+            <div className="flex justify-end pt-2 border-t border-slate-100">
+              <button
+                type="submit"
+                disabled={profileSaving}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-5 py-2.5 text-xs font-extrabold text-teal-400 shadow hover:bg-slate-800 disabled:bg-slate-400 transition cursor-pointer"
+              >
+                {profileSaving ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <span>Menyimpan...</span>
+                  </>
+                ) : (
+                  <>
+                    <Save className="h-3.5 w-3.5" />
+                    <span>Simpan Profil &amp; Jadwal</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : dashboardSubTab === "audit" ? (
         <div className="flex flex-col gap-4">
           {/* Audit Log Banner */}
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between bg-white p-4 rounded-xl border border-slate-100 shadow-3xs">
@@ -537,8 +878,15 @@ export default function AdminDashboard({ adminToken, adminUsername, adminNamaOrm
                 ) : (
                   filteredList.map((item) => (
                     <tr key={item.id_pendaftaran} className="hover:bg-slate-50/50 transition">
-                      {/* NIM */}
-                      <td className="p-4 font-mono font-bold text-slate-900">{item.nim}</td>
+                      {/* NIM & Kode Registrasi */}
+                      <td className="p-4 font-mono">
+                        <div className="font-bold text-slate-900">{item.nim}</div>
+                        {item.kode_registrasi && (
+                          <div className="text-[10px] font-bold text-teal-700 bg-teal-50 border border-teal-100 rounded px-1.5 py-0.5 w-fit mt-1">
+                            {item.kode_registrasi}
+                          </div>
+                        )}
+                      </td>
                       
                       {/* Nama */}
                       <td className="p-4 font-bold text-slate-850">
@@ -577,7 +925,7 @@ export default function AdminDashboard({ adminToken, adminUsername, adminNamaOrm
                       {/* Berkas KTM */}
                       <td className="p-4">
                         <button
-                          onClick={() => setSelectedKtm({ nim: item.nim, nama: item.nama, payload: item.berkas_ktm })}
+                          onClick={() => handleOpenKtm(item)}
                           className="inline-flex items-center gap-1.5 rounded-lg border border-teal-500/20 bg-teal-50/40 px-3 py-1.5 text-2xs font-semibold text-teal-700 hover:bg-teal-50 hover:text-teal-800 transition cursor-pointer"
                         >
                           <Eye className="h-3 w-3" />
@@ -645,21 +993,32 @@ export default function AdminDashboard({ adminToken, adminUsername, adminNamaOrm
               </button>
             </div>
 
-            {/* Display berkas Base64 */}
+            {/* Display berkas Base64 (Lazy-Loaded) */}
             <div className="h-96 w-full rounded-lg bg-slate-100 border border-slate-200 overflow-auto flex items-center justify-center">
-              {(() => {
-                const mimeType = selectedKtm.payload.match(/data:([^;]+);base64,/)?.[1];
+              {selectedKtm.loading ? (
+                <div className="flex flex-col items-center gap-2 text-slate-500">
+                  <Loader2 className="h-7 w-7 animate-spin text-teal-500" />
+                  <span className="text-xs font-semibold">Memuat berkas KTM dari server...</span>
+                </div>
+              ) : selectedKtm.error || !selectedKtm.payload ? (
+                <div className="flex flex-col items-center gap-2 p-6 text-center text-red-600">
+                  <AlertCircle className="h-7 w-7" />
+                  <span className="text-xs font-semibold">{selectedKtm.error || "Berkas KTM tidak tersedia."}</span>
+                </div>
+              ) : (() => {
+                const payload = selectedKtm.payload;
+                const mimeType = payload.match(/data:([^;]+);base64,/)?.[1];
                 if (mimeType === "application/pdf") {
                   return (
                     <object
-                      data={selectedKtm.payload}
+                      data={payload}
                       type="application/pdf"
                       className="w-full h-full"
                     >
                       <div className="p-6 text-center">
                         <p className="text-xs font-semibold text-slate-600 mb-2">Browser Anda tidak mendukung pratinjau PDF langsung.</p>
                         <a
-                          href={selectedKtm.payload}
+                          href={payload}
                           download={`KTM_${selectedKtm.nim}.pdf`}
                           className="px-4 py-2 bg-teal-500 rounded-xl text-slate-950 font-bold text-xs inline-block shadow-sm hover:bg-teal-400"
                         >
@@ -671,7 +1030,7 @@ export default function AdminDashboard({ adminToken, adminUsername, adminNamaOrm
                 } else {
                   return (
                     <img
-                      src={selectedKtm.payload}
+                      src={payload}
                       alt={`KTM ${selectedKtm.nama}`}
                       className="max-h-full max-w-full object-contain"
                       referrerPolicy="no-referrer"
@@ -681,16 +1040,18 @@ export default function AdminDashboard({ adminToken, adminUsername, adminNamaOrm
               })()}
             </div>
 
-            <div className="text-center pt-2">
-              <a
-                href={selectedKtm.payload}
-                download={`KTM_${selectedKtm.nim}.${selectedKtm.payload.includes("application/pdf") ? "pdf" : "png"}`}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-5 py-2.5 text-xs font-bold text-white hover:bg-slate-800 shadow"
-              >
-                <Download className="h-3.5 w-3.5" />
-                <span>Unduh Berkas Asli</span>
-              </a>
-            </div>
+            {selectedKtm.payload && (
+              <div className="text-center pt-2">
+                <a
+                  href={selectedKtm.payload}
+                  download={`KTM_${selectedKtm.nim}.${selectedKtm.payload.includes("application/pdf") ? "pdf" : "png"}`}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-5 py-2.5 text-xs font-bold text-white hover:bg-slate-800 shadow"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>Unduh Berkas Asli</span>
+                </a>
+              </div>
+            )}
 
           </div>
         </div>
@@ -713,13 +1074,17 @@ export default function AdminDashboard({ adminToken, adminUsername, adminNamaOrm
                 </div>
                 <div>
                   <h3 className="font-bold text-xs text-teal-400 flex items-center gap-1">
-                    SIPO Mailer Simulator
+                    {sentEmailPreview.mode === "smtp" ? "SIPO SMTP Mailer" : "SIPO Mailer Simulator"}
                   </h3>
-                  <p className="text-4xs text-slate-400">SMTP Relay: simulated_local_smtp_success</p>
+                  <p className="text-4xs text-slate-400">
+                    {sentEmailPreview.mode === "smtp"
+                      ? "SMTP Relay: Terkirim via Nodemailer SMTP"
+                      : "SMTP Relay: Fallback simulasi lokal (.env SMTP belum diisi)"}
+                  </p>
                 </div>
               </div>
               <span className="rounded bg-teal-500/20 px-2 py-0.5 text-4xs font-bold text-teal-300 border border-teal-500/30 uppercase tracking-widest font-mono">
-                Mock OK✓
+                {sentEmailPreview.mode === "smtp" ? "SMTP OK✓" : "Mock OK✓"}
               </span>
             </div>
 

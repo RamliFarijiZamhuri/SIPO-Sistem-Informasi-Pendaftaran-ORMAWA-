@@ -3,7 +3,6 @@ import { Plus, Trash2, Layers, Shield, Send, Loader2, CheckCircle, AlertCircle, 
 import Swal from "sweetalert2";
 
 interface SuperAdminDashboardProps {
-  adminToken: string;
   adminUsername: string;
   onLogout: () => void;
 }
@@ -16,7 +15,7 @@ interface SuperOrmawaAdmin {
   username: string | null;
 }
 
-export default function SuperAdminDashboard({ adminToken, adminUsername, onLogout }: SuperAdminDashboardProps) {
+export default function SuperAdminDashboard({ adminUsername, onLogout }: SuperAdminDashboardProps) {
   const [ormawas, setOrmawas] = useState<SuperOrmawaAdmin[]>([]);
   const [loading, setLoading] = useState(false);
   const [btnLoading, setBtnLoading] = useState(false);
@@ -71,12 +70,17 @@ export default function SuperAdminDashboard({ adminToken, adminUsername, onLogou
       setSettingsLoading(true);
       const response = await fetch("/api/admin/change-password", {
         method: "POST",
+        credentials: "include",
         headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${adminToken}`
+          "Content-Type": "application/json"
         },
         body: JSON.stringify({ passwordCurrent, passwordNew, passwordConfirm })
       });
+
+      if (response.status === 401) {
+        onLogout();
+        return;
+      }
 
       const responseText = await response.text();
       let result: any = {};
@@ -122,10 +126,12 @@ export default function SuperAdminDashboard({ adminToken, adminUsername, onLogou
     setFeedback({ status: "idle", message: "" });
     try {
       const response = await fetch("/api/super/ormawa", {
-        headers: {
-          "Authorization": `Bearer ${adminToken}`
-        }
+        credentials: "include"
       });
+      if (response.status === 401) {
+        onLogout();
+        return;
+      }
       const result = await response.json();
       if (!response.ok) {
         throw new Error(result.message || "Gagal mendapatkan data ormawa.");
@@ -144,7 +150,7 @@ export default function SuperAdminDashboard({ adminToken, adminUsername, onLogou
 
   useEffect(() => {
     fetchOrmawasAndAdmins();
-  }, [adminToken]);
+  }, [adminUsername]);
 
   // Submit Handler Tambah Ormawa Baru
   const handleAddOrmawa = async (e: React.FormEvent) => {
@@ -164,9 +170,9 @@ export default function SuperAdminDashboard({ adminToken, adminUsername, onLogou
     try {
       const response = await fetch("/api/super/ormawa", {
         method: "POST",
+        credentials: "include",
         headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${adminToken}`
+          "Content-Type": "application/json"
         },
         body: JSON.stringify({
           nama_ormawa: namaOrmawaInput.trim(),
@@ -175,6 +181,11 @@ export default function SuperAdminDashboard({ adminToken, adminUsername, onLogou
           admin_password: adminPasswordInput
         })
       });
+
+      if (response.status === 401) {
+        onLogout();
+        return;
+      }
 
       const result = await response.json();
 
@@ -249,10 +260,13 @@ export default function SuperAdminDashboard({ adminToken, adminUsername, onLogou
         try {
           const response = await fetch(`/api/super/ormawa/${idOrmawa}`, {
             method: "DELETE",
-            headers: {
-              "Authorization": `Bearer ${adminToken}`
-            }
+            credentials: "include"
           });
+
+          if (response.status === 401) {
+            onLogout();
+            return;
+          }
 
           const result = await response.json();
 
@@ -334,12 +348,17 @@ export default function SuperAdminDashboard({ adminToken, adminUsername, onLogou
       setResetLoadingState(true);
       const response = await fetch("/api/super/reset-password", {
         method: "POST",
+        credentials: "include",
         headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${adminToken}`
+          "Content-Type": "application/json"
         },
         body: JSON.stringify({ id_admin: resetAdminId, passwordNew: resetPasswordNew })
       });
+
+      if (response.status === 401) {
+        onLogout();
+        return;
+      }
 
       const responseText = await response.text();
       let resData: any = {};
@@ -375,7 +394,7 @@ export default function SuperAdminDashboard({ adminToken, adminUsername, onLogou
 
   return (
     <div className="flex flex-col gap-6 max-w-7xl mx-auto text-xs animate-fade-in">
-      
+
       {/* Header Utama Super Dashboard */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 pb-5">
         <div>
@@ -409,7 +428,7 @@ export default function SuperAdminDashboard({ adminToken, adminUsername, onLogou
             <RefreshCw className={`h-3.5 w-3.5 ${loading && "animate-spin"}`} />
             <span>Segarkan List</span>
           </button>
-          
+
           <button
             onClick={onLogout}
             className="flex items-center gap-1.5 rounded-lg bg-red-500 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-red-400 cursor-pointer"
@@ -421,12 +440,11 @@ export default function SuperAdminDashboard({ adminToken, adminUsername, onLogou
 
       {/* Box Feedback */}
       {feedback.status !== "idle" && (
-        <div 
-          className={`flex items-start gap-3 p-4 rounded-xl text-xs border ${
-            feedback.status === "success" 
-              ? "bg-emerald-50 border-emerald-200 text-emerald-800" 
+        <div
+          className={`flex items-start gap-3 p-4 rounded-xl text-xs border ${feedback.status === "success"
+              ? "bg-emerald-50 border-emerald-200 text-emerald-800"
               : "bg-amber-50 border-amber-200 text-amber-800"
-          }`}
+            }`}
         >
           {feedback.status === "success" ? (
             <CheckCircle className="h-5 w-5 shrink-0 text-emerald-600 mt-0.5" />
@@ -444,7 +462,7 @@ export default function SuperAdminDashboard({ adminToken, adminUsername, onLogou
 
       {/* layout Grid: List Ormawa & Form Tambah */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        
+
         {/* Kolom Kiri: Live List ORMAWA */}
         <div className="lg:col-span-2 flex flex-col gap-4">
           <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm">
@@ -468,7 +486,7 @@ export default function SuperAdminDashboard({ adminToken, adminUsername, onLogou
             ) : (
               <div className="flex flex-col gap-3">
                 {ormawas.map((orm) => (
-                  <div 
+                  <div
                     key={orm.id_ormawa}
                     className="group flex flex-col sm:flex-row sm:items-center justify-between rounded-xl border border-slate-100 bg-white p-4 transition-all hover:bg-slate-50 hover:shadow-3xs gap-4"
                   >
@@ -527,7 +545,7 @@ export default function SuperAdminDashboard({ adminToken, adminUsername, onLogou
             </div>
 
             <form onSubmit={handleAddOrmawa} className="flex flex-col gap-4">
-              
+
               {/* input nama ormawa */}
               <div className="flex flex-col gap-1">
                 <label htmlFor="sup-nama" className="text-2xs font-bold text-slate-600 uppercase tracking-wide">
@@ -638,14 +656,14 @@ export default function SuperAdminDashboard({ adminToken, adminUsername, onLogou
       {isSettingsOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in">
           <div className="relative w-full max-w-md rounded-2xl bg-white p-6 shadow-xl border border-slate-100 flex flex-col gap-4 animate-scale-in">
-            
+
             {/* Header Modal */}
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2 text-teal-600">
                 <Settings className="h-4.5 w-4.5" />
                 <h3 className="text-sm font-extrabold text-slate-800 uppercase tracking-widest">Pengaturan Akun Kampus</h3>
               </div>
-              <button 
+              <button
                 onClick={() => {
                   setIsSettingsOpen(false);
                   setSettingsError("");
@@ -669,7 +687,7 @@ export default function SuperAdminDashboard({ adminToken, adminUsername, onLogou
             )}
 
             <form onSubmit={handleUpdatePassword} className="flex flex-col gap-4">
-              
+
               {/* password_saat_ini */}
               <div className="flex flex-col gap-1">
                 <label className="text-2xs font-extrabold text-slate-500 uppercase tracking-wide">
@@ -787,14 +805,14 @@ export default function SuperAdminDashboard({ adminToken, adminUsername, onLogou
       {isResetModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in">
           <div className="relative w-full max-w-md rounded-2xl bg-white p-6 shadow-xl border border-slate-100 flex flex-col gap-4 animate-scale-in">
-            
+
             {/* Header Modal */}
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2 text-slate-800">
                 <KeyRound className="h-4.5 w-4.5 text-teal-600" />
                 <h3 className="text-sm font-extrabold uppercase tracking-widest text-slate-800">Reset Sandi ORMAWA</h3>
               </div>
-              <button 
+              <button
                 onClick={() => {
                   setIsResetModalOpen(false);
                   setResetErrorMsg("");
@@ -814,7 +832,7 @@ export default function SuperAdminDashboard({ adminToken, adminUsername, onLogou
             )}
 
             <form onSubmit={handleResetPasswordSubmit} className="flex flex-col gap-4">
-              
+
               {/* Target_Info */}
               <div className="rounded-xl bg-slate-50 border border-slate-100 p-3 flex flex-col gap-1 text-2xs font-semibold text-slate-600">
                 <div>Nama ORMAWA: <strong className="text-slate-800">{resetNamaOrmawa}</strong></div>

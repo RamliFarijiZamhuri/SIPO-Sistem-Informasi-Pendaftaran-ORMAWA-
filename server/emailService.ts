@@ -1,10 +1,19 @@
+import nodemailer, { Transporter } from "nodemailer";
 import { StatusSeleksi } from "../src/types.js";
 
-interface EmailPayload {
+export interface StatusEmailPayload {
   to: string;
   recipientName: string;
   ormawaName: string;
   status: StatusSeleksi;
+}
+
+export interface RegistrationEmailPayload {
+  to: string;
+  recipientName: string;
+  ormawaName: string;
+  nim: string;
+  kodeRegistrasi: string;
 }
 
 export interface SentEmailLog {
@@ -13,20 +22,153 @@ export interface SentEmailLog {
   subject: string;
   body: string;
   timestamp: string;
+  mode: "smtp" | "mock";
 }
 
-// In-memory array to store mock emails generated during server lifetime
+// In-memory array to store email logs generated during server lifetime (untuk pratinjau/testing)
 export const mockEmailLogs: SentEmailLog[] = [];
 
-/**
- * Simulates sending an email notification to a student when their status changes.
- * Consoles the email in a beautifully formatted box and stores it in memory.
- */
-export function sendMockEmail(payload: EmailPayload): SentEmailLog {
-  const { to, recipientName, ormawaName, status } = payload;
+// Singleton transporter Nodemailer (dibuat sekali saja lalu di-reuse di seluruh siklus hidup server)
+let cachedTransporter: Transporter | null | undefined = undefined;
+
+function getSmtpTransporter(): Transporter | null {
+  if (cachedTransporter !== undefined) {
+    return cachedTransporter;
+  }
+
+  const host = process.env.SMTP_HOST?.trim();
+  const portRaw = process.env.SMTP_PORT?.trim() || "587";
+  const port = parseInt(portRaw, 10);
+  const user = process.env.SMTP_USER?.trim();
+  const pass = process.env.SMTP_PASS?.trim();
+
+  // Jika kredensial SMTP belum dikonfigurasi pada .env, lakukan graceful fallback ke mode simulasi
+  if (!host || !user || !pass) {
+    cachedTransporter = null;
+    return null;
+  }
+
+  cachedTransporter = nodemailer.createTransport({
+    host,
+    port: isNaN(port) ? 587 : port,
+    secure: port === 465,
+    auth: {
+      user,
+      pass
+    }
+  });
+
+  return cachedTransporter;
+}
+
+export function resetEmailTransporterCache(): void {
+  cachedTransporter = undefined;
+}
+
+function logSimulatedEmailToConsole(entry: SentEmailLog, recipientName: string) {
+  if (process.env.NODE_ENV === "test") return;
+
+  console.log(`
+┌──────────────────────────────────────────────────────────────┐
+│  ✉️ [MOCK EMAIL SERVICE] SIMULATED OUTBOUND EMAIL            │
+├──────────────────────────────────────────────────────────────┤
+│  Message ID: ${entry.id.padEnd(48, " ")}│
+│  Timestamp:  ${entry.timestamp.padEnd(48, " ")}│
+│  Recipient:  ${entry.to.padEnd(48, " ")}│
+│  Student:    ${recipientName.padEnd(48, " ")}│
+│  Subject:    ${entry.subject.slice(0, 48).padEnd(48, " ")}│
+├──────────────────────────────────────────────────────────────┤
+│  BODY CONTENT:                                               │
+│                                                              │
+${entry.body.split("\n").map((line) => `│  ${line.padEnd(60, " ").substring(0, 60)}│`).join("\n")}
+│                                                              │
+├──────────────────────────────────────────────────────────────┤
+│  ✓ STATUS: SIMULATED SUCCESS (SMTP FALLBACK MODE)            │
+└──────────────────────────────────────────────────────────────┘
+`);
+}
+
+async function dispatchEmail(params: {
+  to: string;
+  recipientName: string;
+  subject: string;
+  body: string;
+}): Promise<SentEmailLog> {
+  const { to, recipientName, subject, body } = params;
   const timestamp = new Date().toLocaleString("id-ID");
-  const emailId = "mail_" + Math.random().toString(36).substring(2, 9);
-  
+  const fallbackId = "mail_" + Math.random().toString(36).substring(2, 9);
+  const transporter = getSmtpTransporter();
+
+  if (transporter) {
+    try {
+      const fromAddress = process.env.SMTP_FROM?.trim() || process.env.SMTP_USER?.trim() || "no-reply@sipo-kampus.ac.id";
+      const info = await transporter.sendMail({
+        from: fromAddress,
+        to,
+        subject,
+        text: body
+      });
+
+      const smtpEntry: SentEmailLog = {
+        id: info.messageId || fallbackId,
+        to,
+        subject,
+        body,
+        timestamp,
+        mode: "smtp"
+      };
+      mockEmailLogs.push(smtpEntry);
+      return smtpEntry;
+    } catch (smtpError: any) {
+      console.error("[EMAIL SERVICE] Pengiriman SMTP gagal, beralih ke mode simulasi:", smtpError?.message || smtpError);
+    }
+  }
+
+  // Graceful fallback ke mode simulasi lokal
+  const mockEntry: SentEmailLog = {
+    id: fallbackId,
+    to,
+    subject,
+    body,
+    timestamp,
+    mode: "mock"
+  };
+  mockEmailLogs.push(mockEntry);
+  logSimulatedEmailToConsole(mockEntry, recipientName);
+  return mockEntry;
+}
+
+/**
+ * Mengirim email konfirmasi pendaftaran berhasil beserta Kode Registrasi Unik.
+ */
+export async function sendRegistrationConfirmationEmail(payload: RegistrationEmailPayload): Promise<SentEmailLog> {
+  const { to, recipientName, ormawaName, nim, kodeRegistrasi } = payload;
+
+  const subject = `✅ Bukti Pendaftaran ${ormawaName} — Kode Registrasi: ${kodeRegistrasi}`;
+  const body = `Halo ${recipientName},
+
+Terima kasih telah mendaftar sebagai calon anggota baru ${ormawaName} melalui Portal SIPO.
+
+Berikut rincian pendaftaran Anda:
+- NIM             : ${nim}
+- Organisasi      : ${ormawaName}
+- Kode Registrasi : ${kodeRegistrasi}
+- Status Saat Ini : Menunggu Verifikasi (Pending)
+
+PENTING: Harap simpan Kode Registrasi (${kodeRegistrasi}) ini dengan aman. Kode tersebut wajib digunakan bersama NIM Anda pada halaman "Cek Status" untuk melihat hasil seleksi secara privat.
+
+Salam hangat,
+Panitia Seleksi ${ormawaName}`;
+
+  return dispatchEmail({ to, recipientName, subject, body });
+}
+
+/**
+ * Mengirim email notifikasi saat Admin mengubah status seleksi pendaftar.
+ */
+export async function sendStatusUpdateEmail(payload: StatusEmailPayload): Promise<SentEmailLog> {
+  const { to, recipientName, ormawaName, status } = payload;
+
   let subject = "";
   let body = "";
 
@@ -36,7 +178,7 @@ export function sendMockEmail(payload: EmailPayload): SentEmailLog {
 
 Selamat! Pengurus ${ormawaName} dengan gembira mengumumkan bahwa hasil peninjauan dokumen administrasi Anda dinyatakan: LOLOS SELEKSI.
 
-Selamat bergabung menjadi bagian dari keluarga besar ${ormawaName}! 
+Selamat bergabung menjadi bagian dari keluarga besar ${ormawaName}!
 Langkah dan instruksi berikutnya berupa jadwal wawancara, kumpul perdana, atau pengenalan divisi akan segera kami kirimkan kembali ke alamat surel Anda (${to}). Mohon pantau kotak masuk Anda secara berkala.
 
 Salam hangat & Perjuangan,
@@ -54,7 +196,6 @@ Keputusan seleksi administrasi ini bersifat mutlak. Penyeleksian didasarkan pada
 Hormat kami,
 Panitia Seleksi ${ormawaName}`;
   } else {
-    // Status 'Pending'
     subject = `🕒 Pembaruan Status Pendaftaran ${ormawaName}`;
     body = `Halo ${recipientName},
 
@@ -66,36 +207,8 @@ Hormat kami,
 Panitia Seleksi ${ormawaName}`;
   }
 
-  const logEntry: SentEmailLog = {
-    id: emailId,
-    to,
-    subject,
-    body,
-    timestamp
-  };
-
-  // 1. Simpan ke log memory
-  mockEmailLogs.push(logEntry);
-
-  // 2. Tampilkan di terminal server dengan format ASCII super elegan
-  console.log(`
-┌──────────────────────────────────────────────────────────────┐
-│  ✉️ [MOCK EMAIL SERVICE] SENDING OUTBOUND EMAIL ATTEMPTS     │
-├──────────────────────────────────────────────────────────────┤
-│  Message ID: ${emailId.padEnd(48, " ")}│
-│  Timestamp:  ${timestamp.padEnd(48, " ")}│
-│  Recipient:  ${to.padEnd(48, " ")}│
-│  Student:    ${recipientName.padEnd(48, " ")}│
-│  Subject:    ${subject.padEnd(48, " ")}│
-├──────────────────────────────────────────────────────────────┤
-│  BODY CONTENT:                                               │
-│                                                              │
-${body.split("\n").map(line => `│  ${line.padEnd(60, " ").substring(0, 60)}│`).join("\n")}
-│                                                              │
-├──────────────────────────────────────────────────────────────┤
-│  ✓ STATUS: SIMULATED SUCCESS (MOCK SMTP HANDLER OK)          │
-└──────────────────────────────────────────────────────────────┘
-`);
-
-  return logEntry;
+  return dispatchEmail({ to, recipientName, subject, body });
 }
+
+// Alias kompatibilitas ke belakang
+export const sendMockEmail = sendStatusUpdateEmail;
