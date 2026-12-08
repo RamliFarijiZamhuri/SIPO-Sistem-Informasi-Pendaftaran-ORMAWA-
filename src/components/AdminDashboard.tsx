@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
-import { Download, Search, CheckCircle, XCircle, AlertCircle, Eye, RefreshCw, Layers, ShieldCheck, Trash2, History, Mail, Loader2, SlidersHorizontal, Save, LogOut } from "lucide-react";
-import { Pendaftar, StatusSeleksi, Ormawa } from "../types.js";
+import { Download, Search, CheckCircle, XCircle, AlertCircle, Eye, RefreshCw, Layers, ShieldCheck, Trash2, History, Mail, Loader2, SlidersHorizontal, Save, LogOut, MessageSquare } from "lucide-react";
+import { Pendaftar, StatusSeleksi, Ormawa, HelpdeskTicket, StatusHelpdesk } from "../types.js";
 import FloatingAlertModal, { FloatingAlertState } from "./FloatingAlertModal.js";
 
 interface AdminDashboardProps {
@@ -31,9 +31,12 @@ export default function AdminDashboard({ adminUsername, adminNamaOrmawa, onLogou
   // State Modal Peninjauan KTM Berkas (Lazy-loaded dari endpoint terpisah)
   const [selectedKtm, setSelectedKtm] = useState<SelectedKtmState | null>(null);
 
-  // State Audit Logs Keamanan baru
+  // State Audit Logs Keamanan & Help Desk baru
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
-  const [dashboardSubTab, setDashboardSubTab] = useState<"pendaftar" | "profil" | "audit">("pendaftar");
+  const [helpdeskList, setHelpdeskList] = useState<HelpdeskTicket[]>([]);
+  const [replyDrafts, setReplyDrafts] = useState<Record<number, string>>({});
+  const [updatingTicketId, setUpdatingTicketId] = useState<number | null>(null);
+  const [dashboardSubTab, setDashboardSubTab] = useState<"pendaftar" | "profil" | "helpdesk" | "audit">("pendaftar");
 
   // State Profil & Pengaturan Rekrutmen ORMAWA
   const [ormawaProfile, setOrmawaProfile] = useState<Ormawa | null>(null);
@@ -148,6 +151,78 @@ export default function AdminDashboard({ adminUsername, adminNamaOrmawa, onLogou
     }
   };
 
+  // Ambil Daftar Laporan Help Desk khusus ORMAWA aktif
+  const fetchHelpdesk = async () => {
+    try {
+      const response = await fetch("/api/admin/helpdesk", {
+        credentials: "include"
+      });
+      if (response.status === 401) {
+        onLogout();
+        return;
+      }
+      const result = await response.json();
+      if (response.ok) {
+        const tickets: HelpdeskTicket[] = result.data || [];
+        setHelpdeskList(tickets);
+        setReplyDrafts((prev) => {
+          const next = { ...prev };
+          for (const t of tickets) {
+            if (next[t.id_ticket] === undefined) {
+              next[t.id_ticket] = t.balasan_admin || "";
+            }
+          }
+          return next;
+        });
+      }
+    } catch (err) {
+      console.error("Gagal memuat tiket help desk:", err);
+    }
+  };
+
+  // Update status / catatan tindak lanjut tiket Help Desk
+  const handleUpdateHelpdeskTicket = async (idTicket: number, nextStatus: StatusHelpdesk) => {
+    setUpdatingTicketId(idTicket);
+    try {
+      const response = await fetch(`/api/admin/helpdesk/${idTicket}`, {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          status: nextStatus,
+          balasan_admin: replyDrafts[idTicket] ?? ""
+        })
+      });
+      if (response.status === 401) {
+        onLogout();
+        return;
+      }
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(result.message || "Gagal memperbarui tiket Help Desk.");
+      }
+
+      setAlertModal({
+        variant: "success",
+        title: "Tiket Help Desk Diperbarui",
+        message: result.message || `Laporan #${idTicket} berhasil ditandai ${nextStatus}.`,
+        confirmLabel: "Mengerti"
+      });
+      fetchHelpdesk();
+      fetchAuditLogs();
+    } catch (err: any) {
+      console.error("Gagal update tiket helpdesk:", err);
+      setAlertModal({
+        variant: "error",
+        title: "Gagal Memperbarui Tiket",
+        message: err.message || "Terjadi kesalahan saat menyimpan catatan Help Desk.",
+        confirmLabel: "Tutup"
+      });
+    } finally {
+      setUpdatingTicketId(null);
+    }
+  };
+
   // Ambil Data Seluruh Pendaftar dari Server API (Ringan tanpa kolom Base64 KTM)
   const fetchData = async () => {
     setLoading(true);
@@ -236,6 +311,7 @@ export default function AdminDashboard({ adminUsername, adminNamaOrmawa, onLogou
     fetchData();
     fetchAuditLogs();
     fetchOrmawaProfile();
+    fetchHelpdesk();
   }, [adminUsername]);
 
   // Efek Samping untuk Pencarian dan Penyaringan Dinamis di Client
@@ -536,6 +612,22 @@ export default function AdminDashboard({ adminUsername, adminNamaOrmawa, onLogou
         </button>
         <button
           onClick={() => {
+            setDashboardSubTab("helpdesk");
+            fetchHelpdesk();
+          }}
+          className={`flex items-center gap-2 px-5 py-3 text-xs font-bold transition border-b-2 cursor-pointer ${
+            dashboardSubTab === "helpdesk"
+              ? "border-primary text-text-primary"
+              : "border-transparent text-slate-400 hover:text-slate-600 hover:border-slate-250"
+          }`}
+        >
+          <MessageSquare className="h-4 w-4 text-primary" />
+          <span>
+            Help Desk / Laporan ({helpdeskList.filter((t) => t.status === "Terbuka").length} Terbuka)
+          </span>
+        </button>
+        <button
+          onClick={() => {
             setDashboardSubTab("audit");
             fetchAuditLogs();
           }}
@@ -550,7 +642,112 @@ export default function AdminDashboard({ adminUsername, adminNamaOrmawa, onLogou
         </button>
       </div>
 
-      {dashboardSubTab === "profil" ? (
+      {dashboardSubTab === "helpdesk" ? (
+        <div className="bg-surface rounded-lg border border-border shadow-card p-6 flex flex-col gap-5">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-border pb-4">
+            <div>
+              <h3 className="text-sm font-extrabold text-text-primary uppercase tracking-wider">
+                Laporan &amp; Help Desk Mahasiswa ({adminNamaOrmawa})
+              </h3>
+              <p className="text-xs text-text-secondary mt-0.5">
+                Daftar pesan kendala dari pendaftar (misalnya lupa kode registrasi atau salah ketik email) khusus organisasi Anda.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={fetchHelpdesk}
+              className="min-h-[40px] inline-flex items-center gap-1.5 rounded-md border border-border-strong bg-surface px-3.5 py-2 text-xs font-bold text-text-primary hover:bg-surface-subtle transition cursor-pointer shrink-0"
+            >
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Segarkan Laporan</span>
+            </button>
+          </div>
+
+          {helpdeskList.length === 0 ? (
+            <div className="rounded-md border border-dashed border-border-strong bg-surface-subtle p-10 text-center text-xs text-text-muted font-medium">
+              Belum ada laporan atau pesan Help Desk yang masuk untuk {adminNamaOrmawa}.
+            </div>
+          ) : (
+            <div className="flex flex-col gap-4">
+              {helpdeskList.map((ticket) => {
+                const isOpen = ticket.status === "Terbuka";
+                const isUpdating = updatingTicketId === ticket.id_ticket;
+                const nomorTiket = `HD-${String(ticket.id_ticket).padStart(4, "0")}`;
+
+                return (
+                  <article
+                    key={ticket.id_ticket}
+                    className="rounded-lg border border-border bg-surface-subtle p-4 sm:p-5 flex flex-col gap-3"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2 border-b border-border pb-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-xs font-extrabold text-primary bg-primary-subtle border border-primary-border px-2.5 py-0.5 rounded-sm">
+                          {nomorTiket}
+                        </span>
+                        <span className="text-sm font-bold text-text-primary">{ticket.nama}</span>
+                        <span className="text-xs text-text-secondary tabular-nums">• NIM: {ticket.nim}</span>
+                      </div>
+                      <span
+                        className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-bold ${
+                          isOpen
+                            ? "bg-warning-bg text-warning-text border-warning-border"
+                            : "bg-success-bg text-success-text border-success-border"
+                        }`}
+                      >
+                        {ticket.status}
+                      </span>
+                    </div>
+
+                    <div className="text-xs text-text-secondary flex flex-wrap gap-x-4 gap-y-1">
+                      <span>
+                        Kontak Aktif: <strong className="text-text-primary">{ticket.kontak}</strong>
+                      </span>
+                      <span className="tabular-nums">
+                        Dikirim: <strong>{ticket.created_at}</strong>
+                      </span>
+                    </div>
+
+                    <div className="rounded-md bg-surface border border-border p-3 text-xs text-text-primary leading-relaxed whitespace-pre-line">
+                      {ticket.pesan}
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center">
+                      <input
+                        type="text"
+                        placeholder="Catatan tindak lanjut admin (opsional, misal: Sudah kirim kode via WA)..."
+                        value={replyDrafts[ticket.id_ticket] ?? ""}
+                        onChange={(e) =>
+                          setReplyDrafts((prev) => ({ ...prev, [ticket.id_ticket]: e.target.value }))
+                        }
+                        className="flex-1 min-h-[40px] rounded-md border border-border-strong bg-surface px-3 py-2 text-xs text-text-primary placeholder:text-text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus:border-primary"
+                      />
+                      <button
+                        type="button"
+                        disabled={isUpdating}
+                        onClick={() =>
+                          handleUpdateHelpdeskTicket(ticket.id_ticket, isOpen ? "Selesai" : "Terbuka")
+                        }
+                        className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-md px-4 py-2 text-xs font-bold transition cursor-pointer shrink-0 disabled:opacity-60 ${
+                          isOpen
+                            ? "bg-primary hover:bg-primary-hover text-primary-foreground shadow-card"
+                            : "border border-border-strong bg-surface text-text-primary hover:bg-surface-subtle"
+                        }`}
+                      >
+                        {isUpdating ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                        ) : (
+                          <CheckCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
+                        <span>{isOpen ? "Simpan & Tandai Selesai" : "Buka Kembali"}</span>
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      ) : dashboardSubTab === "profil" ? (
         <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 flex flex-col gap-5">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-slate-100 pb-4">
             <div>

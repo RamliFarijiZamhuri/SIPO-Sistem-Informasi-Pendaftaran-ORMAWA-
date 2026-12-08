@@ -138,6 +138,26 @@ describe("A. Validasi Pendaftaran, Periode Rekrutmen, Kuota & Privasi Cek Status
     expect(validCheck.body.data.status_seleksi).toBe("Pending");
   });
 
+  it("memungkinkan mahasiswa melihat ulang Kode Registrasi melalui verifikasi ORMAWA + NIM + Email terdaftar", async () => {
+    // Email tidak cocok wajib ditolak (404)
+    const wrongEmail = await request(app).post("/api/pendaftaran/lupa-kode").send({
+      id_ormawa: 1,
+      nim: "2026010001",
+      email: "bukan-siti@kampus.ac.id"
+    });
+    expect(wrongEmail.status).toBe(404);
+
+    // Kombinasi ORMAWA + NIM + Email cocok mengembalikan kode registrasi asli
+    const validRecover = await request(app).post("/api/pendaftaran/lupa-kode").send({
+      id_ormawa: 1,
+      nim: "2026010001",
+      email: "SITI@KAMPUS.AC.ID"
+    });
+    expect(validRecover.status).toBe(200);
+    expect(validRecover.body.success).toBe(true);
+    expect(validRecover.body.data.kode_registrasi).toBe(bemKodeRegistrasi);
+  });
+
   it("menolak pendaftaran saat periode tutup (is_open=0 / tanggal lewat) atau kuota penuh", async () => {
     // Login admin MAPALA (id_ormawa = 3)
     const loginMapala = await request(app)
@@ -318,6 +338,43 @@ describe("B. Isolasi Multi-Tenant (Anti-IDOR)", () => {
     expect(ownStatus.status).toBe(200);
     expect(ownStatus.body.emailSent).toBeDefined();
     expect(ownStatus.body.emailSent.to).toBe("isolasi@kampus.ac.id");
+  });
+
+  it("tiket Help Desk mahasiswa hanya tampil & bisa diperbarui oleh Admin ORMAWA tujuan (Anti-IDOR)", async () => {
+    const createTicket = await request(app).post("/api/helpdesk").send({
+      id_ormawa: 1,
+      nim: "2026010002",
+      nama: "Budi Santoso",
+      kontak: "081234567890",
+      pesan: "Saya lupa kode registrasi dan salah ketik alamat email saat mendaftar."
+    });
+    expect(createTicket.status).toBe(201);
+    expect(createTicket.body.data.nomor_tiket).toMatch(/^HD-\d{4}$/);
+    const ticketId = createTicket.body.data.id_ticket;
+
+    // Admin BEM melihat tiket tersebut
+    const bemTickets = await request(app).get("/api/admin/helpdesk").set("Cookie", cookieBem);
+    expect(bemTickets.status).toBe(200);
+    expect(bemTickets.body.data.some((t: any) => t.id_ticket === ticketId)).toBe(true);
+
+    // Admin HIMTIF tidak boleh melihat maupun mengubah tiket milik BEM
+    const hmtiTickets = await request(app).get("/api/admin/helpdesk").set("Cookie", cookieHmti);
+    expect(hmtiTickets.status).toBe(200);
+    expect(hmtiTickets.body.data.some((t: any) => t.id_ticket === ticketId)).toBe(false);
+
+    const crossUpdate = await request(app)
+      .patch(`/api/admin/helpdesk/${ticketId}`)
+      .set("Cookie", cookieHmti)
+      .send({ status: "Selesai", balasan_admin: "Coba ubah lintas tenant" });
+    expect(crossUpdate.status).toBe(404);
+
+    // Admin BEM dapat memperbarui status tiket menjadi Selesai
+    const ownUpdate = await request(app)
+      .patch(`/api/admin/helpdesk/${ticketId}`)
+      .set("Cookie", cookieBem)
+      .send({ status: "Selesai", balasan_admin: "Kode registrasi sudah dikirim via WhatsApp." });
+    expect(ownUpdate.status).toBe(200);
+    expect(ownUpdate.body.data.status).toBe("Selesai");
   });
 });
 

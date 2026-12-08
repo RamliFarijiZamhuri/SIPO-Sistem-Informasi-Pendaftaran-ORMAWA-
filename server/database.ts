@@ -227,6 +227,23 @@ export async function initializeDatabase(): Promise<void> {
     )
   `);
 
+  // 5. Membuat Tabel Help Desk / Laporan Kendala Mahasiswa (Terisolasi per ORMAWA)
+  await runAsync(`
+    CREATE TABLE IF NOT EXISTS helpdesk_tickets (
+      id_ticket INTEGER PRIMARY KEY AUTOINCREMENT,
+      id_ormawa INTEGER NOT NULL,
+      nim VARCHAR(10) NOT NULL,
+      nama VARCHAR(150) NOT NULL,
+      kontak VARCHAR(150) NOT NULL,
+      pesan TEXT NOT NULL,
+      status VARCHAR(20) NOT NULL DEFAULT 'Terbuka' CHECK (status IN ('Terbuka', 'Selesai')),
+      balasan_admin TEXT DEFAULT '',
+      created_at TEXT DEFAULT (datetime('now', 'localtime')),
+      updated_at TEXT DEFAULT (datetime('now', 'localtime')),
+      FOREIGN KEY (id_ormawa) REFERENCES master_ormawa (id_ormawa) ON DELETE CASCADE
+    )
+  `);
+
   // Seeding Master Ormawa secara otomatis jika kosong
   const countRow = await getAsync<{ count: number }>("SELECT COUNT(*) as count FROM master_ormawa");
   if (countRow && countRow.count === 0) {

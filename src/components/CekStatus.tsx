@@ -11,7 +11,13 @@ import {
   RefreshCw,
   Check,
   GraduationCap,
-  FileSearch
+  FileSearch,
+  Mail,
+  X,
+  HelpCircle,
+  MessageSquare,
+  ArrowLeft,
+  Send
 } from "lucide-react";
 import { StatusSeleksi, Ormawa } from "../types.js";
 import FloatingAlertModal, { FloatingAlertState } from "./FloatingAlertModal.js";
@@ -54,6 +60,20 @@ export default function CekStatus({ initialSearch }: CekStatusProps) {
   const [loading, setLoading] = useState(false);
   const [searchResult, setSearchResult] = useState<StatusData | null>(null);
   const [alertModal, setAlertModal] = useState<FloatingAlertState | null>(null);
+
+  // State Modal "Lupa / Lihat Ulang Kode Registrasi" & "Lapor / Chat Help Desk Admin"
+  const [isRecoverModalOpen, setIsRecoverModalOpen] = useState(false);
+  const [recoverModalMode, setRecoverModalMode] = useState<"recover" | "helpdesk">("recover");
+  const [recoverOrmawa, setRecoverOrmawa] = useState("");
+  const [recoverNim, setRecoverNim] = useState("");
+  const [recoverEmail, setRecoverEmail] = useState("");
+  const [recoverLoading, setRecoverLoading] = useState(false);
+
+  // State Form Lapor / Chat Help Desk Admin
+  const [helpdeskNama, setHelpdeskNama] = useState("");
+  const [helpdeskKontak, setHelpdeskKontak] = useState("");
+  const [helpdeskPesan, setHelpdeskPesan] = useState("");
+  const [helpdeskLoading, setHelpdeskLoading] = useState(false);
 
   const ormawaRef = useRef<HTMLSelectElement>(null);
   const nimRef = useRef<HTMLInputElement>(null);
@@ -103,6 +123,216 @@ export default function CekStatus({ initialSearch }: CekStatusProps) {
   useEffect(() => {
     fetchOrmawa();
   }, []);
+
+  useEffect(() => {
+    if (!isRecoverModalOpen) return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !alertModal) {
+        setIsRecoverModalOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleEsc);
+    return () => window.removeEventListener("keydown", handleEsc);
+  }, [isRecoverModalOpen, alertModal]);
+
+  const openRecoverModal = () => {
+    setRecoverModalMode("recover");
+    setRecoverOrmawa(selectedOrmawa);
+    setRecoverNim(nimInput);
+    setRecoverEmail("");
+    setHelpdeskNama("");
+    setHelpdeskKontak("");
+    setHelpdeskPesan("");
+    setIsRecoverModalOpen(true);
+  };
+
+  const switchToHelpdeskMode = () => {
+    if (!helpdeskKontak && recoverEmail.trim()) {
+      setHelpdeskKontak(recoverEmail.trim());
+    }
+    setRecoverModalMode("helpdesk");
+  };
+
+  const handleSubmitHelpdesk = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanNim = recoverNim.trim();
+    const cleanNama = helpdeskNama.trim();
+    const cleanKontak = helpdeskKontak.trim();
+    const cleanPesan = helpdeskPesan.trim();
+
+    if (!recoverOrmawa || !NIM_REGEX.test(cleanNim) || cleanNama.length < 2 || cleanKontak.length < 5 || cleanPesan.length < 10) {
+      setAlertModal({
+        variant: "warning",
+        title: "Form Laporan Belum Lengkap",
+        message:
+          "Pastikan ORMAWA tujuan dipilih, NIM 10 digit, Nama lengkap, Kontak aktif (WhatsApp/Email), dan pesan kendala minimal 10 karakter.",
+        confirmLabel: "Mengerti"
+      });
+      return;
+    }
+
+    setHelpdeskLoading(true);
+    try {
+      const response = await fetch("/api/helpdesk", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id_ormawa: recoverOrmawa,
+          nim: cleanNim,
+          nama: cleanNama,
+          kontak: cleanKontak,
+          pesan: cleanPesan
+        })
+      });
+
+      const result = await response.json();
+
+      if (response.status === 429) {
+        setAlertModal({
+          variant: "warning",
+          title: "Batas Pengiriman Tercapai",
+          message:
+            result.message ||
+            "Terlalu banyak laporan Help Desk dari perangkat Anda. Silakan tunggu beberapa menit sebelum mencoba lagi.",
+          confirmLabel: "Mengerti"
+        });
+        return;
+      }
+
+      if (!response.ok) {
+        setAlertModal({
+          variant: "error",
+          title: "Gagal Mengirim Laporan",
+          message: result.message || "Laporan tidak dapat diproses saat ini.",
+          confirmLabel: "Tutup"
+        });
+        return;
+      }
+
+      setIsRecoverModalOpen(false);
+      setHelpdeskNama("");
+      setHelpdeskKontak("");
+      setHelpdeskPesan("");
+
+      setAlertModal({
+        variant: "success",
+        title: "Laporan Terkirim ke Help Desk!",
+        message:
+          result.message ||
+          "Pesan Anda berhasil dikirim ke Admin ORMAWA tujuan. Pengurus akan segera menindaklanjuti kendala Anda.",
+        highlightLabel: "Nomor Tiket Help Desk",
+        highlightCode: result.data?.nomor_tiket || `HD-${String(result.data?.id_ticket ?? 1).padStart(4, "0")}`,
+        note: "Simpan nomor tiket di atas sebagai referensi. Admin ORMAWA akan menghubungi Anda melalui WhatsApp atau Email yang Anda cantumkan.",
+        confirmLabel: "Mengerti"
+      });
+    } catch (err: any) {
+      console.error("Gagal mengirim laporan helpdesk:", err);
+      setAlertModal({
+        variant: "error",
+        title: "Gagal Menghubungi Server",
+        message: "Tidak dapat terhubung ke server saat mengirim laporan Help Desk. Periksa koneksi Anda lalu coba lagi.",
+        confirmLabel: "Tutup"
+      });
+    } finally {
+      setHelpdeskLoading(false);
+    }
+  };
+
+  const handleRecoverCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanNim = recoverNim.trim();
+    const cleanEmail = recoverEmail.trim();
+
+    if (!recoverOrmawa || !NIM_REGEX.test(cleanNim) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setAlertModal({
+        variant: "warning",
+        title: "Data Verifikasi Belum Lengkap",
+        message:
+          "Pilih ORMAWA tujuan, masukkan NIM tepat 10 digit angka, dan isi alamat email yang Anda gunakan saat mendaftar.",
+        confirmLabel: "Mengerti"
+      });
+      return;
+    }
+
+    setRecoverLoading(true);
+    try {
+      const response = await fetch("/api/pendaftaran/lupa-kode", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id_ormawa: recoverOrmawa,
+          nim: cleanNim,
+          email: cleanEmail
+        })
+      });
+
+      const result = await response.json();
+
+      if (response.status === 429) {
+        setAlertModal({
+          variant: "warning",
+          title: "Batas Percobaan Tercapai",
+          message:
+            result.message ||
+            "Terlalu banyak percobaan login atau pengecekan status. Silakan tunggu 15 menit sebelum mencoba lagi.",
+          note: "Pembatasan sementara ini diterapkan otomatis oleh sistem keamanan SIPO UNPAM untuk melindungi privasi pendaftar.",
+          confirmLabel: "Mengerti"
+        });
+        return;
+      }
+
+      if (!response.ok || !result.data?.kode_registrasi) {
+        setAlertModal({
+          variant: response.status === 404 || response.status === 400 ? "warning" : "error",
+          title:
+            response.status === 404 || response.status === 400
+              ? "Data Pendaftaran Tidak Cocok"
+              : "Gagal Memulihkan Kode",
+          message:
+            result.message ||
+            "Pastikan ORMAWA, NIM, dan alamat Email sama persis dengan yang Anda gunakan saat mendaftar.",
+          confirmLabel: "Mengerti"
+        });
+        return;
+      }
+
+      const recoveredKode = String(result.data.kode_registrasi).toUpperCase();
+      const recoveredOrmawaId = String(result.data.id_ormawa ?? recoverOrmawa);
+      const recoveredOrmawaName = result.data.nama_ormawa || "ORMAWA";
+
+      // Langsung isi otomatis kolom Cek Status
+      setSelectedOrmawa(recoveredOrmawaId);
+      setNimInput(cleanNim);
+      setKodeInput(recoveredKode);
+      setFieldErrors({});
+      setIsRecoverModalOpen(false);
+
+      setAlertModal({
+        variant: "success",
+        title: "Kode Registrasi Ditemukan!",
+        message: `Kode registrasi Anda untuk ${recoveredOrmawaName} berhasil diverifikasi dan telah diisikan otomatis ke formulir Cek Status.`,
+        highlightLabel: "Kode Registrasi Unik Anda",
+        highlightCode: recoveredKode,
+        note:
+          result.data.email_mode === "smtp"
+            ? "Salinan kode ini juga telah dikirim ulang ke alamat email terdaftar Anda."
+            : "Kode ini diverifikasi melalui kecocokan NIM, ORMAWA, dan Email terdaftar Anda. Simpan kode ini dengan baik.",
+        confirmLabel: "Gunakan Kode Ini"
+      });
+    } catch (err: any) {
+      console.error("Gagal memulihkan kode registrasi:", err);
+      setAlertModal({
+        variant: "error",
+        title: "Gagal Menghubungi Server",
+        message: "Tidak dapat terhubung ke server saat memulihkan kode registrasi. Periksa koneksi Anda lalu coba lagi.",
+        confirmLabel: "Tutup"
+      });
+    } finally {
+      setRecoverLoading(false);
+    }
+  };
 
   const validateField = (
     field: SearchField,
@@ -598,9 +828,19 @@ export default function CekStatus({ initialSearch }: CekStatusProps) {
               />
               <KeyRound className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-text-muted" aria-hidden="true" />
             </div>
-            <span id="help-status-kode" className="text-xs text-text-muted">
-              Kode yang Anda terima saat formulir pendaftaran berhasil dikirim.
-            </span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span id="help-status-kode" className="text-xs text-text-muted">
+                Kode yang diterima saat pendaftaran berhasil.
+              </span>
+              <button
+                type="button"
+                onClick={openRecoverModal}
+                className="inline-flex items-center gap-1 text-xs font-bold text-primary hover:text-primary-hover underline underline-offset-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+              >
+                <HelpCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>Lupa / lihat ulang kode?</span>
+              </button>
+            </div>
             {fieldErrors.kodeInput && (
               <p id="error-status-kode" role="alert" className="flex items-center gap-1.5 text-xs font-semibold text-danger-text">
                 <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -725,6 +965,276 @@ export default function CekStatus({ initialSearch }: CekStatusProps) {
         )}
       </section>
 
+      {/* Modal Mengambang Pemulihan Kode & Lapor / Chat Help Desk Admin */}
+      {isRecoverModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-text-primary/50 backdrop-blur-xs"
+          onClick={() => setIsRecoverModalOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="recover-kode-modal-title"
+            onClick={(e) => e.stopPropagation()}
+            className="relative w-full max-w-md max-h-[90vh] overflow-y-auto rounded-lg bg-surface border border-border shadow-modal p-6 flex flex-col gap-5"
+          >
+            <button
+              type="button"
+              onClick={() => setIsRecoverModalOpen(false)}
+              aria-label="Tutup jendela"
+              className="absolute right-3 top-3 flex h-10 w-10 items-center justify-center rounded-sm text-text-muted hover:text-text-primary hover:bg-surface-subtle transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+
+            {recoverModalMode === "recover" ? (
+              <>
+                <div className="flex items-start gap-3 pr-8 border-b border-border pb-4">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-primary-subtle border border-primary-border text-primary">
+                    <KeyRound className="h-5 w-5" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <h3 id="recover-kode-modal-title" className="text-base font-extrabold text-text-primary">
+                      Lihat Ulang Kode Registrasi
+                    </h3>
+                    <p className="text-xs text-text-secondary mt-0.5 leading-relaxed">
+                      Verifikasi ORMAWA, NIM, dan alamat email yang Anda daftarkan untuk menampilkan kembali Kode Registrasi Anda.
+                    </p>
+                  </div>
+                </div>
+
+                <form onSubmit={handleRecoverCode} noValidate className="flex flex-col gap-4">
+                  <div className="flex flex-col gap-1.5">
+                    <label htmlFor="recover-ormawa" className="text-xs font-bold text-text-primary">
+                      Organisasi (ORMAWA) Tujuan <span className="text-danger-text">*</span>
+                    </label>
+                    <select
+                      id="recover-ormawa"
+                      value={recoverOrmawa}
+                      onChange={(e) => setRecoverOrmawa(e.target.value)}
+                      className="w-full min-h-[44px] rounded-md border border-border-strong bg-surface px-3.5 py-2 text-sm font-semibold text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus:border-primary"
+                    >
+                      <option value="">-- Pilih Organisasi --</option>
+                      {ormawaList.map((orm) => (
+                        <option key={orm.id_ormawa} value={orm.id_ormawa}>
+                          {orm.nama_ormawa}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="flex flex-col gap-1.5">
+                    <label htmlFor="recover-nim" className="text-xs font-bold text-text-primary">
+                      Nomor Induk Mahasiswa (NIM) <span className="text-danger-text">*</span>
+                    </label>
+                    <input
+                      id="recover-nim"
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={10}
+                      placeholder="Contoh: 1215011234"
+                      value={recoverNim}
+                      onChange={(e) => setRecoverNim(e.target.value.replace(/[^0-9]/g, ""))}
+                      className="w-full min-h-[44px] rounded-md border border-border-strong bg-surface px-3.5 py-2 text-sm font-semibold tabular-nums text-text-primary placeholder:text-text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus:border-primary"
+                    />
+                  </div>
+
+                  <div className="flex flex-col gap-1.5">
+                    <label htmlFor="recover-email" className="text-xs font-bold text-text-primary">
+                      Email Saat Mendaftar <span className="text-danger-text">*</span>
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="recover-email"
+                        type="email"
+                        placeholder="Contoh: mahasiswa@unpam.ac.id"
+                        value={recoverEmail}
+                        onChange={(e) => setRecoverEmail(e.target.value)}
+                        className="w-full min-h-[44px] rounded-md border border-border-strong bg-surface pl-10 pr-3.5 py-2 text-sm text-text-primary placeholder:text-text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus:border-primary"
+                      />
+                      <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-text-muted" aria-hidden="true" />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col-reverse sm:flex-row gap-2.5 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setIsRecoverModalOpen(false)}
+                      className="flex-1 min-h-[44px] rounded-md border border-border-strong bg-surface hover:bg-surface-subtle px-4 py-2 text-sm font-bold text-text-primary transition cursor-pointer"
+                    >
+                      Batal
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={recoverLoading}
+                      className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-md bg-primary hover:bg-primary-hover active:bg-primary-active px-4 py-2 text-sm font-bold text-primary-foreground shadow-card transition disabled:opacity-60 cursor-pointer"
+                    >
+                      {recoverLoading ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                          <span>Memverifikasi...</span>
+                        </>
+                      ) : (
+                        <span>Tampilkan Kode</span>
+                      )}
+                    </button>
+                  </div>
+                </form>
+
+                {/* Pintasan Lapor / Chat Help Desk Admin ORMAWA */}
+                <div className="border-t border-border pt-4 flex flex-col gap-2.5">
+                  <p className="text-xs text-text-secondary text-center leading-relaxed">
+                    Masih terkendala atau lupa / salah memasukkan email saat mendaftar?
+                  </p>
+                  <button
+                    type="button"
+                    onClick={switchToHelpdeskMode}
+                    className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-md border border-primary-border bg-primary-subtle hover:bg-surface-subtle px-4 py-2 text-xs font-bold text-primary transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                  >
+                    <MessageSquare className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>Lapor / Chat Help Desk Admin</span>
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="flex flex-col gap-3 pr-8 border-b border-border pb-4">
+                  <button
+                    type="button"
+                    onClick={() => setRecoverModalMode("recover")}
+                    className="inline-flex items-center gap-1.5 text-xs font-bold text-primary hover:text-primary-hover w-fit cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Kembali ke Lihat Ulang Kode</span>
+                  </button>
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-primary-subtle border border-primary-border text-primary">
+                      <MessageSquare className="h-5 w-5" aria-hidden="true" />
+                    </div>
+                    <div>
+                      <h3 id="recover-kode-modal-title" className="text-base font-extrabold text-text-primary">
+                        Help Desk / Lapor Admin ORMAWA
+                      </h3>
+                      <p className="text-xs text-text-secondary mt-0.5 leading-relaxed">
+                        Kirim pesan kendala Anda langsung ke pengurus ORMAWA tujuan agar dibantu verifikasi manual.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <form onSubmit={handleSubmitHelpdesk} noValidate className="flex flex-col gap-3.5">
+                  <div className="flex flex-col gap-1.5">
+                    <label htmlFor="helpdesk-ormawa" className="text-xs font-bold text-text-primary">
+                      Organisasi (ORMAWA) Tujuan <span className="text-danger-text">*</span>
+                    </label>
+                    <select
+                      id="helpdesk-ormawa"
+                      value={recoverOrmawa}
+                      onChange={(e) => setRecoverOrmawa(e.target.value)}
+                      className="w-full min-h-[44px] rounded-md border border-border-strong bg-surface px-3.5 py-2 text-sm font-semibold text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus:border-primary"
+                    >
+                      <option value="">-- Pilih Organisasi --</option>
+                      {ormawaList.map((orm) => (
+                        <option key={orm.id_ormawa} value={orm.id_ormawa}>
+                          {orm.nama_ormawa}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="helpdesk-nim" className="text-xs font-bold text-text-primary">
+                        NIM (10 Digit) <span className="text-danger-text">*</span>
+                      </label>
+                      <input
+                        id="helpdesk-nim"
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={10}
+                        placeholder="1215011234"
+                        value={recoverNim}
+                        onChange={(e) => setRecoverNim(e.target.value.replace(/[^0-9]/g, ""))}
+                        className="w-full min-h-[44px] rounded-md border border-border-strong bg-surface px-3.5 py-2 text-sm font-semibold tabular-nums text-text-primary placeholder:text-text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus:border-primary"
+                      />
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="helpdesk-nama" className="text-xs font-bold text-text-primary">
+                        Nama Lengkap <span className="text-danger-text">*</span>
+                      </label>
+                      <input
+                        id="helpdesk-nama"
+                        type="text"
+                        placeholder="Nama lengkap Anda"
+                        value={helpdeskNama}
+                        onChange={(e) => setHelpdeskNama(e.target.value)}
+                        className="w-full min-h-[44px] rounded-md border border-border-strong bg-surface px-3.5 py-2 text-sm text-text-primary placeholder:text-text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus:border-primary"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col gap-1.5">
+                    <label htmlFor="helpdesk-kontak" className="text-xs font-bold text-text-primary">
+                      Kontak Aktif (WhatsApp / Email) <span className="text-danger-text">*</span>
+                    </label>
+                    <input
+                      id="helpdesk-kontak"
+                      type="text"
+                      placeholder="Contoh: 081234567890 atau nama@unpam.ac.id"
+                      value={helpdeskKontak}
+                      onChange={(e) => setHelpdeskKontak(e.target.value)}
+                      className="w-full min-h-[44px] rounded-md border border-border-strong bg-surface px-3.5 py-2 text-sm text-text-primary placeholder:text-text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus:border-primary"
+                    />
+                  </div>
+
+                  <div className="flex flex-col gap-1.5">
+                    <label htmlFor="helpdesk-pesan" className="text-xs font-bold text-text-primary">
+                      Pesan / Kendala <span className="text-danger-text">*</span>
+                    </label>
+                    <textarea
+                      id="helpdesk-pesan"
+                      rows={3}
+                      placeholder="Contoh: Saya lupa kode registrasi dan sepertinya salah mengetik alamat email saat mendaftar..."
+                      value={helpdeskPesan}
+                      onChange={(e) => setHelpdeskPesan(e.target.value)}
+                      className="w-full rounded-md border border-border-strong bg-surface px-3.5 py-2.5 text-sm text-text-primary placeholder:text-text-muted resize-y focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus:border-primary"
+                    />
+                  </div>
+
+                  <div className="flex flex-col-reverse sm:flex-row gap-2.5 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setRecoverModalMode("recover")}
+                      className="flex-1 min-h-[44px] rounded-md border border-border-strong bg-surface hover:bg-surface-subtle px-4 py-2 text-sm font-bold text-text-primary transition cursor-pointer"
+                    >
+                      Batal
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={helpdeskLoading}
+                      className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-md bg-primary hover:bg-primary-hover active:bg-primary-active px-4 py-2 text-sm font-bold text-primary-foreground shadow-card transition disabled:opacity-60 cursor-pointer"
+                    >
+                      {helpdeskLoading ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                          <span>Mengirim...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Send className="h-4 w-4" aria-hidden="true" />
+                          <span>Kirim ke Help Desk</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </form>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Modal Notifikasi Mengambang */}
       <FloatingAlertModal
         open={Boolean(alertModal)}
@@ -732,6 +1242,8 @@ export default function CekStatus({ initialSearch }: CekStatusProps) {
         title={alertModal?.title ?? ""}
         message={alertModal?.message ?? ""}
         note={alertModal?.note}
+        highlightLabel={alertModal?.highlightLabel}
+        highlightCode={alertModal?.highlightCode}
         retryLabel={alertModal?.retryLabel}
         onRetry={alertModal?.onRetry}
         confirmLabel={alertModal?.confirmLabel}

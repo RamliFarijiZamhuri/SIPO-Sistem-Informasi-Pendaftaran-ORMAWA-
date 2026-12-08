@@ -225,6 +225,11 @@ export function auditLogger(action: string) {
         } else if (action === "UPDATE_ORMAWA_PROFILE") {
           target = `ORMAWA ID: ${adminOrmawaId}`;
           details = "Memperbarui profil organisasi, periode rekrutmen, atau kuota pendaftar";
+        } else if (action === "UPDATE_HELPDESK") {
+          const { id_ticket } = req.params;
+          const { status } = req.body;
+          target = `Tiket Help Desk #${id_ticket}`;
+          details = `Memperbarui laporan Help Desk menjadi '${status || "Diproses"}'`;
         }
         
         // Simpan log tanpa mengganggu kecepatan respon klien
@@ -635,6 +640,235 @@ export function cekStatusMahasiswa(req: Request, res: Response) {
   } catch (err) {
     console.error("Cek status error:", err);
     return res.status(500).json({ message: "Kesalahan saat melakukan pengecekan status." });
+  }
+}
+
+// 3b. Pemulihan / Lihat Ulang Kode Registrasi (Verifikasi 3 faktor: NIM + id_ormawa + Email terdaftar)
+export function pulihkanKodeRegistrasi(req: Request, res: Response) {
+  try {
+    const { id_ormawa, nim, email } = req.body;
+
+    const nimRegex = /^[0-9]{10}$/;
+    const cleanNim = typeof nim === "string" ? nim.trim() : "";
+    if (!cleanNim || !nimRegex.test(cleanNim)) {
+      return res.status(400).json({ message: "NIM tidak valid. Harus berupa tepat 10 digit angka." });
+    }
+
+    const ormawaId = parseInt(String(id_ormawa ?? ""), 10);
+    if (isNaN(ormawaId)) {
+      return res.status(400).json({ message: "Organisasi (ORMAWA) tujuan wajib dipilih." });
+    }
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const rawEmail = typeof email === "string" ? email.trim() : "";
+    if (!rawEmail || !emailRegex.test(rawEmail)) {
+      return res.status(400).json({ message: "Masukkan alamat email valid yang digunakan saat mendaftar." });
+    }
+
+    const cleanEmail = sanitizeString(rawEmail).toLowerCase();
+
+    const query = `
+      SELECT p.id_pendaftaran, p.nim, p.nama, p.email, p.kode_registrasi, p.id_ormawa, o.nama_ormawa
+      FROM pendaftaran p
+      JOIN master_ormawa o ON p.id_ormawa = o.id_ormawa
+      WHERE p.nim = ? AND p.id_ormawa = ? AND LOWER(TRIM(p.email)) = ?
+    `;
+
+    db.get(query, [cleanNim, ormawaId, cleanEmail], async (err, row: any) => {
+      if (err) {
+        console.error("Pemulihan kode registrasi database error:", err.message);
+        return res.status(500).json({ message: "Gagal memproses permintaan pemulihan kode registrasi." });
+      }
+
+      if (!row || !row.kode_registrasi) {
+        return res.status(404).json({
+          message:
+            "Data pendaftaran tidak ditemukan. Pastikan ORMAWA, NIM, dan alamat Email sama persis dengan yang Anda gunakan saat mendaftar."
+        });
+      }
+
+      const emailLog = await sendRegistrationConfirmationEmail({
+        to: row.email,
+        recipientName: row.nama,
+        ormawaName: row.nama_ormawa,
+        nim: row.nim,
+        kodeRegistrasi: row.kode_registrasi
+      });
+
+      return res.status(200).json({
+        success: true,
+        message: "Kode registrasi Anda berhasil ditemukan dan diverifikasi.",
+        data: {
+          nim: row.nim,
+          nama: row.nama,
+          id_ormawa: row.id_ormawa,
+          nama_ormawa: row.nama_ormawa,
+          kode_registrasi: row.kode_registrasi,
+          email_mode: emailLog.mode
+        }
+      });
+    });
+  } catch (err) {
+    console.error("Pulihkan kode registrasi error:", err);
+    return res.status(500).json({ message: "Kesalahan server saat memulihkan kode registrasi." });
+  }
+}
+
+// 3c. Help Desk / Lapor Kendala Mahasiswa ke Admin ORMAWA (Public dengan validasi ketat)
+export function buatTiketHelpdesk(req: Request, res: Response) {
+  try {
+    const { id_ormawa, nim, nama, kontak, pesan } = req.body;
+
+    const ormawaId = parseInt(String(id_ormawa ?? ""), 10);
+    if (isNaN(ormawaId)) {
+      return res.status(400).json({ message: "Organisasi (ORMAWA) tujuan wajib dipilih." });
+    }
+
+    const nimRegex = /^[0-9]{10}$/;
+    const cleanNim = typeof nim === "string" ? nim.trim() : "";
+    if (!cleanNim || !nimRegex.test(cleanNim)) {
+      return res.status(400).json({ message: "NIM tidak valid. Harus terdiri dari tepat 10 digit angka." });
+    }
+
+    const cleanNama = sanitizeString(typeof nama === "string" ? nama : "");
+    if (!cleanNama || cleanNama.length < 2) {
+      return res.status(400).json({ message: "Nama lengkap wajib diisi minimal 2 karakter." });
+    }
+
+    const cleanKontak = sanitizeString(typeof kontak === "string" ? kontak : "");
+    if (!cleanKontak || cleanKontak.length < 5) {
+      return res.status(400).json({ message: "Kontak aktif (WhatsApp / Email) wajib diisi agar admin dapat menghubungi Anda." });
+    }
+
+    const cleanPesan = sanitizeString(typeof pesan === "string" ? pesan : "");
+    if (!cleanPesan || cleanPesan.length < 10) {
+      return res.status(400).json({ message: "Jelaskan kendala atau laporan Anda minimal 10 karakter." });
+    }
+
+    db.get("SELECT id_ormawa, nama_ormawa FROM master_ormawa WHERE id_ormawa = ?", [ormawaId], (err, ormRow: any) => {
+      if (err) {
+        console.error("Helpdesk ormawa lookup error:", err.message);
+        return res.status(500).json({ message: "Gagal memverifikasi organisasi tujuan." });
+      }
+      if (!ormRow) {
+        return res.status(400).json({ message: "Organisasi (ORMAWA) yang dipilih tidak ditemukan." });
+      }
+
+      const stmt = db.prepare(`
+        INSERT INTO helpdesk_tickets (id_ormawa, nim, nama, kontak, pesan, status)
+        VALUES (?, ?, ?, ?, ?, 'Terbuka')
+      `);
+      stmt.run([ormawaId, cleanNim, cleanNama, cleanKontak, cleanPesan], function (insertErr) {
+        if (insertErr) {
+          console.error("Insert helpdesk ticket error:", insertErr.message);
+          return res.status(500).json({ message: "Gagal mengirim laporan ke Help Desk." });
+        }
+
+        const ticketId = this.lastID;
+        const nomorTiket = `HD-${String(ticketId).padStart(4, "0")}`;
+
+        return res.status(201).json({
+          success: true,
+          message: `Laporan Anda berhasil dikirim ke Help Desk Admin ${ormRow.nama_ormawa}. Pengurus akan segera menghubungi Anda melalui kontak yang dicantumkan.`,
+          data: {
+            id_ticket: ticketId,
+            nomor_tiket: nomorTiket,
+            id_ormawa: ormawaId,
+            nama_ormawa: ormRow.nama_ormawa,
+            status: "Terbuka"
+          }
+        });
+      });
+      stmt.finalize();
+    });
+  } catch (err) {
+    console.error("Buat tiket helpdesk error:", err);
+    return res.status(500).json({ message: "Kesalahan server saat mengirim laporan Help Desk." });
+  }
+}
+
+// 3d. Daftar Tiket Help Desk Khusus Tenant Admin ORMAWA Aktif (Anti-IDOR)
+export function dapatkanTiketHelpdeskAdmin(req: Request, res: Response) {
+  try {
+    const admin = (req as any).admin;
+    const query = `
+      SELECT id_ticket, id_ormawa, nim, nama, kontak, pesan, status, balasan_admin, created_at, updated_at
+      FROM helpdesk_tickets
+      WHERE id_ormawa = ?
+      ORDER BY CASE WHEN status = 'Terbuka' THEN 0 ELSE 1 END, id_ticket DESC
+    `;
+    db.all(query, [admin.id_ormawa], (err, rows: any[]) => {
+      if (err) {
+        console.error("Gagal mengambil tiket helpdesk:", err.message);
+        return res.status(500).json({ message: "Gagal mengambil daftar laporan Help Desk." });
+      }
+      return res.status(200).json({
+        success: true,
+        data: rows || []
+      });
+    });
+  } catch (err) {
+    console.error("Dapatkan tiket helpdesk error:", err);
+    return res.status(500).json({ message: "Kesalahan server saat memuat tiket Help Desk." });
+  }
+}
+
+// 3e. Update Status / Catatan Balasan Help Desk Khusus Tenant Admin ORMAWA (Anti-IDOR)
+export function updateTiketHelpdeskAdmin(req: Request, res: Response) {
+  try {
+    const admin = (req as any).admin;
+    const idTicket = parseInt(String(req.params.id_ticket ?? ""), 10);
+    if (isNaN(idTicket)) {
+      return res.status(400).json({ message: "ID tiket Help Desk tidak valid." });
+    }
+
+    const { status, balasan_admin } = req.body;
+    const allowedStatus = ["Terbuka", "Selesai"];
+    if (status && !allowedStatus.includes(status)) {
+      return res.status(400).json({ message: "Status tiket harus 'Terbuka' atau 'Selesai'." });
+    }
+
+    const cleanBalasan = typeof balasan_admin === "string" ? sanitizeString(balasan_admin) : undefined;
+
+    db.get(
+      "SELECT id_ticket, status, balasan_admin FROM helpdesk_tickets WHERE id_ticket = ? AND id_ormawa = ?",
+      [idTicket, admin.id_ormawa],
+      (err, row: any) => {
+        if (err) {
+          console.error("Gagal memeriksa tiket helpdesk:", err.message);
+          return res.status(500).json({ message: "Kesalahan basis data saat memeriksa tiket." });
+        }
+        if (!row) {
+          return res.status(404).json({ message: "Tiket Help Desk tidak ditemukan pada organisasi Anda." });
+        }
+
+        const nextStatus = status || row.status;
+        const nextBalasan = cleanBalasan !== undefined ? cleanBalasan : row.balasan_admin || "";
+
+        db.run(
+          "UPDATE helpdesk_tickets SET status = ?, balasan_admin = ?, updated_at = datetime('now', 'localtime') WHERE id_ticket = ? AND id_ormawa = ?",
+          [nextStatus, nextBalasan, idTicket, admin.id_ormawa],
+          (updateErr) => {
+            if (updateErr) {
+              console.error("Gagal update tiket helpdesk:", updateErr.message);
+              return res.status(500).json({ message: "Gagal memperbarui laporan Help Desk." });
+            }
+            return res.status(200).json({
+              success: true,
+              message: `Tiket Help Desk #${idTicket} berhasil diperbarui (${nextStatus}).`,
+              data: {
+                id_ticket: idTicket,
+                status: nextStatus,
+                balasan_admin: nextBalasan
+              }
+            });
+          }
+        );
+      }
+    );
+  } catch (err) {
+    console.error("Update tiket helpdesk error:", err);
+    return res.status(500).json({ message: "Kesalahan server saat memperbarui tiket Help Desk." });
   }
 }
 

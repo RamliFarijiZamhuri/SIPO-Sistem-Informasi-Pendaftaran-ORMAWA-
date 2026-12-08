@@ -49,3 +49,18 @@ export interface PendaftaranInput {
   alasan: string;
   berkas_ktm: string; // Base64 data string
 }
+
+export type StatusHelpdesk = "Terbuka" | "Selesai";
+
+export interface HelpdeskTicket {
+  id_ticket: number;
+  id_ormawa: number;
+  nim: string;
+  nama: string;
+  kontak: string;
+  pesan: string;
+  status: StatusHelpdesk;
+  balasan_admin: string;
+  created_at: string;
+  updated_at: string;
+}

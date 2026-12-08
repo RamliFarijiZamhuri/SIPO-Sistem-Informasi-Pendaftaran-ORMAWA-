@@ -404,13 +404,14 @@ export default function PendaftaranForm({
       }
 
       const kodeReg = result.data?.kode_registrasi || "";
+      const finalOrmawaName = result.data?.nama_ormawa || chosenOrmawaName;
       setSubmittedSummary({
         nim: cleanNim,
         nama: cleanNama,
         jurusan: cleanJurusan,
         email: cleanEmail,
         idOrmawa: chosenOrmawaId,
-        namaOrmawa: result.data?.nama_ormawa || chosenOrmawaName,
+        namaOrmawa: finalOrmawaName,
         kodeRegistrasi: kodeReg
       });
       setCopiedKode(false);

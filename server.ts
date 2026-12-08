@@ -91,9 +91,31 @@ export function createApp(options?: { attachGlobalErrorHandler?: boolean }) {
     }
   });
 
+  const strictRecoveryLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000, // 15 menit
+    max: 10, // Maks 10 percobaan pemulihan kode per IP per 15 menit
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+      message: "Terlalu banyak percobaan pemulihan kode registrasi. Silakan tunggu 15 menit sebelum mencoba lagi."
+    }
+  });
+
+  const strictHelpdeskLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000, // 15 menit
+    max: 10, // Maks 10 laporan helpdesk per IP per 15 menit
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+      message: "Terlalu banyak laporan Help Desk dari perangkat Anda. Silakan tunggu beberapa menit sebelum mengirim lagi."
+    }
+  });
+
   app.use("/api", generalApiLimiter);
   app.use("/api/admin/login", strictAuthAndStatusLimiter);
   app.use("/api/pendaftaran/status", strictAuthAndStatusLimiter);
+  app.use("/api/pendaftaran/lupa-kode", strictRecoveryLimiter);
+  app.use("/api/helpdesk", strictHelpdeskLimiter);
 
   // 4. BODY-PARSER & COOKIE-PARSER
   // Meningkatkan batas ukuran request body agar muat untuk KTM File upload (Base64)
@@ -108,7 +130,6 @@ export function createApp(options?: { attachGlobalErrorHandler?: boolean }) {
   app.get("/api/health", (req, res) => {
     res.json({ status: "running", time: new Date() });
   });
-
   if (options?.attachGlobalErrorHandler) {
     attachErrorHandler(app);
   }

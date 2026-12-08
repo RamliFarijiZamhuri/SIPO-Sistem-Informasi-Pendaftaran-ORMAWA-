@@ -3,6 +3,10 @@ import {
   dapatkanDaftarOrmawa,
   daftarMahasiswa,
   cekStatusMahasiswa,
+  pulihkanKodeRegistrasi,
+  buatTiketHelpdesk,
+  dapatkanTiketHelpdeskAdmin,
+  updateTiketHelpdeskAdmin,
   loginAdmin,
   dapatkanSesiAdmin,
   logoutAdmin,
@@ -38,6 +42,13 @@ router.post("/pendaftaran", daftarMahasiswa);
 // Melakukan pengecekan status berdasarkan NIM (Butuh id_ormawa via query)
 // Catatan: Dilindungi strict rate limiter pada server.ts
 router.get("/pendaftaran/status/:nim", cekStatusMahasiswa);
+
+// Pemulihan / lihat ulang Kode Registrasi berdasarkan verifikasi NIM + id_ormawa + Email terdaftar
+// Catatan: Dilindungi strict rate limiter pada server.ts
+router.post("/pendaftaran/lupa-kode", pulihkanKodeRegistrasi);
+
+// Mengirim laporan kendala / pesan Help Desk mahasiswa ke Admin ORMAWA tujuan
+router.post("/helpdesk", buatTiketHelpdesk);
 
 // ----------------------------------------------------
 // Admin Auth & Session Endpoints (HttpOnly Cookie + Token Revocation)
@@ -80,6 +91,10 @@ router.get("/admin/audit-logs", requireAdminAuth, dapatkanAuditLogs);
 // Mengambil & memperbarui profil serta pengaturan periode rekrutmen ORMAWA milik admin aktif
 router.get("/admin/ormawa/profil", requireAdminAuth, dapatkanProfilOrmawaAdmin);
 router.put("/admin/ormawa/profil", requireAdminAuth, auditLogger("UPDATE_ORMAWA_PROFILE"), updateProfilOrmawaAdmin);
+
+// Mengambil & membalas tiket Help Desk / laporan kendala mahasiswa khusus ORMAWA milik admin aktif
+router.get("/admin/helpdesk", requireAdminAuth, dapatkanTiketHelpdeskAdmin);
+router.patch("/admin/helpdesk/:id_ticket", requireAdminAuth, auditLogger("UPDATE_HELPDESK"), updateTiketHelpdeskAdmin);
 
 // ----------------------------------------------------
 // Super Admin Protected Endpoints (Rektorat/Campus level)
