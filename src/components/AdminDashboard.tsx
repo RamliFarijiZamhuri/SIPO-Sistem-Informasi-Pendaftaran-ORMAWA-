@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { Download, Search, CheckCircle, XCircle, AlertCircle, Eye, RefreshCw, Layers, ShieldCheck, Trash2, History, Mail, Loader2, SlidersHorizontal, Save, LogOut, MessageSquare } from "lucide-react";
+import { Download, Search, CheckCircle, XCircle, AlertCircle, Eye, RefreshCw, Layers, ShieldCheck, Trash2, History, Mail, Loader2, SlidersHorizontal, Save, LogOut, MessageSquare, Clock, ChevronDown } from "lucide-react";
 import { Pendaftar, StatusSeleksi, Ormawa, HelpdeskTicket, StatusHelpdesk } from "../types.js";
 import FloatingAlertModal, { FloatingAlertState } from "./FloatingAlertModal.js";
 
@@ -1001,18 +1001,24 @@ export default function AdminDashboard({ adminUsername, adminNamaOrmawa, onLogou
               <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
             </div>
 
-            <div className="flex items-center gap-2">
-              <span className="text-2xs font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap">Filter Status:</span>
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 bg-white outline-none cursor-pointer"
-              >
-                <option value="All">Semua Pendaftar</option>
-                <option value="Pending">Menunggu Verifikasi (Pending)</option>
-                <option value="Lolos">Lolos Seleksi</option>
-                <option value="Ditolak">Ditolak</option>
-              </select>
+            <div className="flex items-center gap-2.5">
+              <label htmlFor="admin-status-filter" className="text-xs font-bold text-text-secondary whitespace-nowrap">
+                Filter Status:
+              </label>
+              <div className="relative">
+                <select
+                  id="admin-status-filter"
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                  className="appearance-none min-h-[38px] rounded-md border border-border-strong bg-surface pl-3 pr-8 py-1.5 text-xs font-semibold text-text-primary transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus:border-primary"
+                >
+                  <option value="All">Semua Pendaftar</option>
+                  <option value="Pending">Menunggu Verifikasi (Pending)</option>
+                  <option value="Lolos">Lolos Seleksi</option>
+                  <option value="Ditolak">Ditolak</option>
+                </select>
+                <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-text-muted" aria-hidden="true" />
+              </div>
             </div>
           </div>
 
@@ -1094,37 +1100,60 @@ export default function AdminDashboard({ adminUsername, adminNamaOrmawa, onLogou
                         </button>
                       </td>
 
-                      {/* Status & Aksi Seleksi AJAX Dropdown & Delete */}
-                      <td className="p-4 text-center">
-                        <div className="flex flex-col items-center justify-center gap-1.5">
-                          <div className="flex items-center gap-1.5">
+                      {/* Status & Aksi Seleksi */}
+                      <td className="p-4">
+                        <div className="flex items-center justify-center gap-2">
+                          <div className="relative">
+                            {item.status_seleksi === "Pending" ? (
+                              <Clock className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-warning-text" aria-hidden="true" />
+                            ) : item.status_seleksi === "Lolos" ? (
+                              <CheckCircle className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-success-text" aria-hidden="true" />
+                            ) : (
+                              <XCircle className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-danger-text" aria-hidden="true" />
+                            )}
                             <select
+                              aria-label={`Ubah status seleksi ${item.nama}`}
                               value={item.status_seleksi}
                               onChange={(e) => handleUpdateStatus(item.id_pendaftaran, e.target.value as StatusSeleksi)}
-                              className={`rounded-lg border px-3 py-1.5 text-2xs font-extrabold outline-none cursor-pointer transition ${
+                              className={`appearance-none min-h-[38px] min-w-[138px] rounded-md border pl-8 pr-8 py-1.5 text-xs font-bold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 ${
                                 item.status_seleksi === "Pending"
-                                  ? "bg-amber-50 border-amber-300 text-amber-700"
+                                  ? "bg-warning-bg border-warning-border text-warning-text"
                                   : item.status_seleksi === "Lolos"
-                                    ? "bg-emerald-50 border-emerald-300 text-emerald-700"
-                                    : "bg-red-50 border-red-300 text-red-700"
+                                    ? "bg-success-bg border-success-border text-success-text"
+                                    : "bg-danger-bg border-danger-border text-danger-text"
                               }`}
                             >
-                              <option value="Pending">🕒 Pending</option>
-                              <option value="Lolos">✅ Lolos</option>
-                              <option value="Ditolak">❌ Ditolak</option>
+                              <option value="Pending" className="bg-surface text-text-primary font-semibold">
+                                Pending
+                              </option>
+                              <option value="Lolos" className="bg-surface text-text-primary font-semibold">
+                                Lolos Seleksi
+                              </option>
+                              <option value="Ditolak" className="bg-surface text-text-primary font-semibold">
+                                Ditolak
+                              </option>
                             </select>
-
-                            <button
-                              onClick={() => handleDeletePendaftar(item.id_pendaftaran)}
-                              className="p-1.5 rounded-lg border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 hover:text-red-700 transition cursor-pointer"
-                              title="Hapus pendaftar secara permanen"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
+                            <ChevronDown
+                              className={`pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 ${
+                                item.status_seleksi === "Pending"
+                                  ? "text-warning-text"
+                                  : item.status_seleksi === "Lolos"
+                                    ? "text-success-text"
+                                    : "text-danger-text"
+                              }`}
+                              aria-hidden="true"
+                            />
                           </div>
-                          <span className="text-3xs text-slate-400 font-semibold" title="Pemrosesan instan via AJAX & Audit">
-                            ⚡ Instan AJAX &amp; Audit
-                          </span>
+
+                          <button
+                            type="button"
+                            onClick={() => handleDeletePendaftar(item.id_pendaftaran)}
+                            aria-label={`Hapus pendaftar ${item.nama}`}
+                            title="Hapus pendaftar secara permanen"
+                            className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-md border border-danger-border bg-danger-bg text-danger-text hover:bg-danger hover:text-danger-foreground transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
+                          >
+                            <Trash2 className="h-4 w-4" aria-hidden="true" />
+                          </button>
                         </div>
                       </td>
                     </tr>
