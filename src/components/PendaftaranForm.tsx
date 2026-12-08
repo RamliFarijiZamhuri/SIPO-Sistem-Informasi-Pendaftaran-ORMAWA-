@@ -19,8 +19,7 @@ import {
   Info
 } from "lucide-react";
 import { Ormawa } from "../types.js";
-import Swal from "sweetalert2";
-import RateLimitModal from "./RateLimitModal.js";
+import FloatingAlertModal, { FloatingAlertState } from "./FloatingAlertModal.js";
 
 export interface SubmittedRegistrationSummary {
   nim: string;
@@ -76,8 +75,7 @@ export default function PendaftaranForm({
 
   // State validasi per kolom ("Reward Early, Punish Late")
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<FieldName, string>>>({});
-  const [submitError, setSubmitError] = useState("");
-  const [rateLimitMessage, setRateLimitMessage] = useState("");
+  const [alertModal, setAlertModal] = useState<FloatingAlertState | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   // Ringkasan pendaftaran terakhir yang berhasil dikirim
@@ -123,7 +121,16 @@ export default function PendaftaranForm({
       setOrmawaList(result.data || []);
     } catch (err: any) {
       console.error("Gagal mengambil daftar ormawa:", err);
-      setOrmawaFetchError(err.message || "Tidak dapat memuat daftar organisasi. Periksa koneksi Anda.");
+      const errMsg = err.message || "Tidak dapat memuat daftar organisasi. Periksa koneksi Anda.";
+      setOrmawaFetchError(errMsg);
+      setAlertModal({
+        variant: "error",
+        title: "Gagal Memuat Daftar ORMAWA",
+        message: errMsg,
+        retryLabel: "Coba Lagi",
+        onRetry: fetchOrmawa,
+        confirmLabel: "Tutup"
+      });
     } finally {
       window.clearTimeout(skeletonTimer);
       setShowOrmawaSkeleton(false);
@@ -312,7 +319,7 @@ export default function PendaftaranForm({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting) return;
-    setSubmitError("");
+    setAlertModal(null);
 
     const orderedFields: FieldName[] = [
       "nim",
@@ -380,10 +387,15 @@ export default function PendaftaranForm({
       const result = await response.json();
 
       if (response.status === 429) {
-        setRateLimitMessage(
-          result.message ||
-            "Terlalu banyak permintaan dari perangkat Anda. Silakan tunggu beberapa menit sebelum mencoba lagi."
-        );
+        setAlertModal({
+          variant: "warning",
+          title: "Batas Percobaan Tercapai",
+          message:
+            result.message ||
+            "Terlalu banyak permintaan dari perangkat Anda. Silakan tunggu beberapa menit sebelum mencoba lagi.",
+          note: "Pembatasan sementara ini diterapkan otomatis oleh sistem keamanan SIPO UNPAM untuk melindungi layanan pendaftaran.",
+          confirmLabel: "Mengerti"
+        });
         return;
       }
 
@@ -403,23 +415,15 @@ export default function PendaftaranForm({
       });
       setCopiedKode(false);
 
-      Swal.fire({
+      setAlertModal({
+        variant: "success",
         title: "Pendaftaran Berhasil!",
-        html: `
-          <p style="font-size:14px;margin-bottom:12px;">
-            Data Anda telah tersimpan aman. <strong>Simpan Kode Registrasi Unik</strong> berikut untuk mengecek status kelolosan Anda:
-          </p>
-          <div style="background:var(--color-primary-subtle);border:2px dashed var(--color-primary-border);border-radius:12px;padding:14px;margin:10px 0;">
-            <div style="font-size:11px;font-weight:700;color:var(--color-primary);text-transform:uppercase;letter-spacing:1px;">Kode Registrasi Anda</div>
-            <div style="font-family:var(--font-mono);font-size:24px;font-weight:800;color:var(--color-text-primary);letter-spacing:2px;margin-top:4px;">${kodeReg}</div>
-          </div>
-          <p style="font-size:12px;color:var(--color-text-muted);margin-top:8px;">
-            Jangan bagikan kode ini kepada orang lain demi menjaga privasi hasil seleksi Anda.
-          </p>
-        `,
-        icon: "success",
-        confirmButtonText: "Saya Sudah Menyimpannya",
-        confirmButtonColor: "#175dbd"
+        message:
+          "Data Anda telah tersimpan aman. Simpan Kode Registrasi Unik di bawah ini untuk memantau status kelolosan Anda secara privat.",
+        highlightLabel: "Kode Registrasi Unik Anda",
+        highlightCode: kodeReg,
+        note: "Jangan bagikan kode ini kepada orang lain demi menjaga privasi hasil seleksi Anda.",
+        confirmLabel: "Saya Sudah Menyimpannya"
       });
 
       setNim("");
@@ -434,7 +438,12 @@ export default function PendaftaranForm({
       fetchOrmawa();
     } catch (err: any) {
       console.error(err);
-      setSubmitError(err.message || "Koneksi ke server bermasalah. Silakan coba kirim ulang.");
+      setAlertModal({
+        variant: "error",
+        title: "Pendaftaran Tidak Dapat Diproses",
+        message: err.message || "Koneksi ke server bermasalah. Silakan coba kirim ulang.",
+        confirmLabel: "Mengerti"
+      });
     } finally {
       setSubmitting(false);
     }
@@ -546,6 +555,21 @@ export default function PendaftaranForm({
             </button>
           </div>
         </div>
+
+        {/* Modal Notifikasi Mengambang */}
+        <FloatingAlertModal
+          open={Boolean(alertModal)}
+          variant={alertModal?.variant ?? "info"}
+          title={alertModal?.title ?? ""}
+          message={alertModal?.message ?? ""}
+          note={alertModal?.note}
+          highlightLabel={alertModal?.highlightLabel}
+          highlightCode={alertModal?.highlightCode}
+          retryLabel={alertModal?.retryLabel}
+          onRetry={alertModal?.onRetry}
+          confirmLabel={alertModal?.confirmLabel}
+          onClose={() => setAlertModal(null)}
+        />
       </section>
     );
   }
@@ -718,20 +742,6 @@ export default function PendaftaranForm({
           </p>
         </div>
 
-        {/* Error Server Global saat Submit */}
-        {submitError && (
-          <div
-            role="alert"
-            className="flex items-start gap-3 p-4 rounded-md bg-danger-bg border border-danger-border text-danger-text text-sm"
-          >
-            <AlertCircle className="h-5 w-5 shrink-0 mt-0.5" aria-hidden="true" />
-            <div className="flex-1">
-              <span className="font-bold block">Pendaftaran Tidak Dapat Diproses</span>
-              <p className="mt-0.5 text-xs leading-relaxed">{submitError}</p>
-            </div>
-          </div>
-        )}
-
         <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-6">
           {/* BAGIAN 1: DATA MAHASISWA (Grid 2 kolom seimbang di md+) */}
           <fieldset className="flex flex-col gap-4 border-b border-border pb-6">
@@ -899,21 +909,15 @@ export default function PendaftaranForm({
               </label>
 
               {ormawaFetchError ? (
-                <div
-                  role="alert"
-                  className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-md border border-danger-border bg-danger-bg p-3.5 text-xs text-danger-text"
-                >
-                  <div className="flex items-start gap-2">
-                    <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
-                    <span>{ormawaFetchError}</span>
-                  </div>
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 rounded-md border border-border-strong bg-surface-subtle p-3 text-xs text-text-secondary">
+                  <span>Daftar ORMAWA belum tersedia. Muat ulang untuk menampilkan pilihan organisasi.</span>
                   <button
                     type="button"
                     onClick={fetchOrmawa}
-                    className="inline-flex min-h-[44px] sm:min-h-[36px] items-center justify-center gap-1.5 rounded-sm border border-danger-border bg-surface px-3 py-1.5 text-xs font-bold text-danger-text hover:bg-surface-subtle transition cursor-pointer shrink-0"
+                    className="inline-flex min-h-[44px] sm:min-h-[36px] items-center justify-center gap-1.5 rounded-sm border border-primary-border bg-surface px-3 py-1.5 text-xs font-bold text-primary hover:bg-primary-subtle transition cursor-pointer shrink-0"
                   >
                     <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Coba Lagi</span>
+                    <span>Muat Ulang</span>
                   </button>
                 </div>
               ) : loadingOrmawas && showOrmawaSkeleton ? (
@@ -1168,11 +1172,19 @@ export default function PendaftaranForm({
         </form>
       </section>
 
-      {/* Modal Ngambang Batas Percobaan (HTTP 429) */}
-      <RateLimitModal
-        open={Boolean(rateLimitMessage)}
-        message={rateLimitMessage}
-        onClose={() => setRateLimitMessage("")}
+      {/* Modal Notifikasi Mengambang */}
+      <FloatingAlertModal
+        open={Boolean(alertModal)}
+        variant={alertModal?.variant ?? "info"}
+        title={alertModal?.title ?? ""}
+        message={alertModal?.message ?? ""}
+        note={alertModal?.note}
+        highlightLabel={alertModal?.highlightLabel}
+        highlightCode={alertModal?.highlightCode}
+        retryLabel={alertModal?.retryLabel}
+        onRetry={alertModal?.onRetry}
+        confirmLabel={alertModal?.confirmLabel}
+        onClose={() => setAlertModal(null)}
       />
     </div>
   );

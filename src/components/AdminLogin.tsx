@@ -2,7 +2,6 @@ import React, { useState } from "react";
 import {
   Lock,
   User,
-  AlertCircle,
   Loader2,
   Eye,
   EyeOff,
@@ -13,7 +12,7 @@ import {
   KeyRound
 } from "lucide-react";
 import { Admin } from "../types.js";
-import RateLimitModal from "./RateLimitModal.js";
+import FloatingAlertModal, { FloatingAlertState } from "./FloatingAlertModal.js";
 
 interface AdminLoginProps {
   onLoginSuccess: (admin: Admin) => void;
@@ -23,18 +22,22 @@ export default function AdminLogin({ onLoginSuccess }: AdminLoginProps) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
-  const [errorMessage, setErrorMessage] = useState("");
-  const [rateLimitMessage, setRateLimitMessage] = useState("");
+  const [alertModal, setAlertModal] = useState<FloatingAlertState | null>(null);
 
   // State untuk toggle visibilitas password
   const [showPassword, setShowPassword] = useState(false);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    setErrorMessage("");
+    setAlertModal(null);
 
     if (!username.trim() || !password) {
-      setErrorMessage("Username dan password harus diisi.");
+      setAlertModal({
+        variant: "warning",
+        title: "Data Login Belum Lengkap",
+        message: "Username dan password harus diisi terlebih dahulu sebelum masuk ke dashboard.",
+        confirmLabel: "Mengerti"
+      });
       return;
     }
 
@@ -56,10 +59,15 @@ export default function AdminLogin({ onLoginSuccess }: AdminLoginProps) {
       const result = await response.json();
 
       if (response.status === 429) {
-        setRateLimitMessage(
-          result.message ||
-            "Terlalu banyak percobaan login atau pengecekan status. Silakan tunggu 15 menit sebelum mencoba lagi."
-        );
+        setAlertModal({
+          variant: "warning",
+          title: "Batas Percobaan Tercapai",
+          message:
+            result.message ||
+            "Terlalu banyak percobaan login atau pengecekan status. Silakan tunggu 15 menit sebelum mencoba lagi.",
+          note: "Pembatasan sementara ini diterapkan otomatis oleh sistem keamanan SIPO UNPAM untuk melindungi akun dan privasi data pendaftar.",
+          confirmLabel: "Mengerti"
+        });
         return;
       }
 
@@ -71,7 +79,12 @@ export default function AdminLogin({ onLoginSuccess }: AdminLoginProps) {
       onLoginSuccess(result.admin);
     } catch (err: any) {
       console.error(err);
-      setErrorMessage(err.message || "Gagal terhubung ke server autentikasi.");
+      setAlertModal({
+        variant: "error",
+        title: "Autentikasi Gagal",
+        message: err.message || "Gagal terhubung ke server autentikasi.",
+        confirmLabel: "Tutup"
+      });
     } finally {
       setLoading(false);
     }
@@ -161,19 +174,8 @@ export default function AdminLogin({ onLoginSuccess }: AdminLoginProps) {
           </div>
         </div>
 
-        {/* Tampilan Pesan Error */}
-        {errorMessage && (
-          <div
-            role="alert"
-            className="flex items-start gap-2.5 p-3.5 rounded-md bg-danger-bg border border-danger-border text-danger-text text-sm"
-          >
-            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
-            <span className="font-medium leading-relaxed">{errorMessage}</span>
-          </div>
-        )}
-
         {/* Formulir Login */}
-        <form onSubmit={handleLogin} className="flex flex-col gap-4">
+        <form onSubmit={handleLogin} noValidate className="flex flex-col gap-4">
           {/* Kolom Username */}
           <div className="flex flex-col gap-1.5">
             <label htmlFor="admin-login-username" className="text-sm font-semibold text-text-primary">
@@ -291,11 +293,15 @@ export default function AdminLogin({ onLoginSuccess }: AdminLoginProps) {
         </div>
       </div>
 
-      {/* Modal Ngambang Batas Percobaan (HTTP 429) */}
-      <RateLimitModal
-        open={Boolean(rateLimitMessage)}
-        message={rateLimitMessage}
-        onClose={() => setRateLimitMessage("")}
+      {/* Modal Notifikasi Mengambang */}
+      <FloatingAlertModal
+        open={Boolean(alertModal)}
+        variant={alertModal?.variant ?? "info"}
+        title={alertModal?.title ?? ""}
+        message={alertModal?.message ?? ""}
+        note={alertModal?.note}
+        confirmLabel={alertModal?.confirmLabel}
+        onClose={() => setAlertModal(null)}
       />
     </section>
   );

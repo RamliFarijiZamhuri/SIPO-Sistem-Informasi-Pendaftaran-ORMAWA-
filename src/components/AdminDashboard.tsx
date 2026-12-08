@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { Download, Search, CheckCircle, XCircle, AlertCircle, Eye, RefreshCw, Layers, ShieldCheck, Trash2, History, Mail, Loader2, SlidersHorizontal, Save, LogOut } from "lucide-react";
 import { Pendaftar, StatusSeleksi, Ormawa } from "../types.js";
-import Swal from "sweetalert2";
+import FloatingAlertModal, { FloatingAlertState } from "./FloatingAlertModal.js";
 
 interface AdminDashboardProps {
   adminUsername: string;
@@ -22,10 +22,7 @@ export default function AdminDashboard({ adminUsername, adminNamaOrmawa, onLogou
   const [pendaftarList, setPendaftarList] = useState<Pendaftar[]>([]);
   const [filteredList, setFilteredList] = useState<Pendaftar[]>([]);
   const [loading, setLoading] = useState(false);
-  const [feedback, setFeedback] = useState<{ status: "idle" | "success" | "error"; message: string }>({
-    status: "idle",
-    message: ""
-  });
+  const [alertModal, setAlertModal] = useState<FloatingAlertState | null>(null);
 
   // State filtering dan pencarian
   const [searchTerm, setSearchTerm] = useState("");
@@ -83,7 +80,6 @@ export default function AdminDashboard({ adminUsername, adminNamaOrmawa, onLogou
   const handleSaveOrmawaProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     setProfileSaving(true);
-    setFeedback({ status: "idle", message: "" });
     try {
       const response = await fetch("/api/admin/ormawa/profil", {
         method: "PUT",
@@ -112,30 +108,21 @@ export default function AdminDashboard({ adminUsername, adminNamaOrmawa, onLogou
         throw new Error(result.message || "Gagal memperbarui profil organisasi.");
       }
 
-      Swal.fire({
+      setAlertModal({
+        variant: "success",
         title: "Profil Diperbarui!",
-        text: result.message || "Profil dan jadwal rekrutmen ORMAWA berhasil disimpan.",
-        icon: "success",
-        confirmButtonColor: "#14b8a6"
-      });
-
-      setFeedback({
-        status: "success",
-        message: result.message || "Profil organisasi berhasil diperbarui."
+        message: result.message || "Profil dan jadwal rekrutmen ORMAWA berhasil disimpan.",
+        confirmLabel: "Mengerti"
       });
       fetchOrmawaProfile();
       fetchAuditLogs();
     } catch (err: any) {
       console.error("Gagal update profil:", err);
-      Swal.fire({
-        title: "Gagal Menyimpan",
-        text: err.message || "Terjadi kesalahan saat memperbarui profil.",
-        icon: "error",
-        confirmButtonColor: "#ef4444"
-      });
-      setFeedback({
-        status: "error",
-        message: err.message || "Gagal memperbarui profil organisasi."
+      setAlertModal({
+        variant: "error",
+        title: "Gagal Menyimpan Profil",
+        message: err.message || "Terjadi kesalahan saat memperbarui profil.",
+        confirmLabel: "Tutup"
       });
     } finally {
       setProfileSaving(false);
@@ -164,7 +151,6 @@ export default function AdminDashboard({ adminUsername, adminNamaOrmawa, onLogou
   // Ambil Data Seluruh Pendaftar dari Server API (Ringan tanpa kolom Base64 KTM)
   const fetchData = async () => {
     setLoading(true);
-    setFeedback({ status: "idle", message: "" });
     try {
       const response = await fetch("/api/admin/pendaftar", {
         credentials: "include"
@@ -185,9 +171,13 @@ export default function AdminDashboard({ adminUsername, adminNamaOrmawa, onLogou
       setFilteredList(result.data || []);
     } catch (err: any) {
       console.error(err);
-      setFeedback({
-        status: "error",
-        message: err.message || "Gagal memperoleh sinkronisasi data dari database."
+      setAlertModal({
+        variant: "error",
+        title: "Gagal Memuat Data Pendaftar",
+        message: err.message || "Gagal memperoleh sinkronisasi data dari database.",
+        retryLabel: "Coba Lagi",
+        onRetry: fetchData,
+        confirmLabel: "Tutup"
       });
     } finally {
       setLoading(false);
@@ -301,27 +291,19 @@ export default function AdminDashboard({ adminUsername, adminNamaOrmawa, onLogou
         )
       );
 
-      // SweetAlert2 Toast for status update
-      const Toast = Swal.mixin({
-        toast: true,
-        position: 'top-end',
-        showConfirmButton: false,
-        timer: 3500,
-        timerProgressBar: true,
-      });
-      Toast.fire({
-        icon: 'success',
-        title: `Pendaftar #${idPendaftaran} diupdate menjadi [${newStatus}]`
-      });
-
-      setFeedback({
-        status: "success",
-        message: result.message || `Status seleksi pendaftaran ID ${idPendaftaran} berhasil diperbarui menjadi ${newStatus}.`
-      });
-
-      // Jika server membalas dengan info email terkirim, tampilkan live preview surel simulasi nya
+      // Jika server membalas dengan info email terkirim, tampilkan modal pratinjau email;
+      // jika tidak (misal kembali ke Pending), tampilkan modal notifikasi mengambang
       if (result.emailSent) {
         setSentEmailPreview(result.emailSent);
+      } else {
+        setAlertModal({
+          variant: "success",
+          title: "Status Seleksi Diperbarui",
+          message:
+            result.message ||
+            `Status seleksi pendaftaran ID #${idPendaftaran} berhasil diperbarui menjadi ${newStatus}.`,
+          confirmLabel: "Mengerti"
+        });
       }
 
       // Segarkan log audit sehabis aksi sukses
@@ -329,74 +311,67 @@ export default function AdminDashboard({ adminUsername, adminNamaOrmawa, onLogou
 
     } catch (err: any) {
       console.error(err);
-      setFeedback({
-        status: "error",
-        message: err.message || "Gagal melakukan update status seleksi."
+      setAlertModal({
+        variant: "error",
+        title: "Gagal Memperbarui Status",
+        message: err.message || "Gagal melakukan update status seleksi.",
+        confirmLabel: "Tutup"
+      });
+    }
+  };
+
+  // Eksekusi penghapusan pendaftar setelah dikonfirmasi melalui modal mengambang
+  const executeDeletePendaftar = async (idPendaftaran: number) => {
+    try {
+      const response = await fetch(`/api/admin/pendaftar/${idPendaftaran}`, {
+        method: "DELETE",
+        credentials: "include"
+      });
+
+      if (response.status === 401) {
+        onLogout();
+        return;
+      }
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.message || "Gagal menghapus pendaftar.");
+      }
+
+      setPendaftarList((prev) => prev.filter((item) => item.id_pendaftaran !== idPendaftaran));
+
+      setAlertModal({
+        variant: "success",
+        title: "Pendaftar Berhasil Dihapus",
+        message: `Data pendaftaran ID #${idPendaftaran} berhasil dihapus secara permanen dan tercatat di Log Audit.`,
+        confirmLabel: "Mengerti"
+      });
+
+      // Segarkan log audit sehabis aksi sukses
+      fetchAuditLogs();
+    } catch (err: any) {
+      console.error(err);
+      setAlertModal({
+        variant: "error",
+        title: "Gagal Menghapus Pendaftar",
+        message: err.message || "Gagal menghapus pendaftar mahasiswa.",
+        confirmLabel: "Tutup"
       });
     }
   };
 
   // Aksi menghapus pendaftar mahasiswa secara permanen (terkunci per ormawa)
-  const handleDeletePendaftar = async (idPendaftaran: number) => {
-    Swal.fire({
+  const handleDeletePendaftar = (idPendaftaran: number) => {
+    setAlertModal({
+      variant: "warning",
       title: "Hapus Pendaftar?",
-      text: `Apakah Anda yakin ingin menghapus pendaftaran ID #${idPendaftaran} secara permanen? Tindakan ini tidak bisa dibatalkan dan tercatat di Log Audit.`,
-      icon: "warning",
-      showCancelButton: true,
-      confirmButtonColor: "#ef4444", // Merah
-      cancelButtonColor: "#64748b", // Abu-abu slate
-      confirmButtonText: "Ya, Hapus!",
-      cancelButtonText: "Batal",
-      reverseButtons: true
-    }).then(async (swalResult) => {
-      if (swalResult.isConfirmed) {
-        try {
-          const response = await fetch(`/api/admin/pendaftar/${idPendaftaran}`, {
-            method: "DELETE",
-            credentials: "include"
-          });
-
-          if (response.status === 401) {
-            onLogout();
-            return;
-          }
-
-          const result = await response.json();
-
-          if (!response.ok) {
-            throw new Error(result.message || "Gagal menghapus pendaftar.");
-          }
-
-          setPendaftarList((prev) => prev.filter((item) => item.id_pendaftaran !== idPendaftaran));
-          
-          Swal.fire({
-            title: "Berhasil!",
-            text: `Data pendaftaran ID #${idPendaftaran} berhasil dihapus secara permanen.`,
-            icon: "success",
-            confirmButtonColor: "#14b8a6"
-          });
-
-          setFeedback({
-            status: "success",
-            message: `Pendaftaran ID ${idPendaftaran} berhasil dihapus secara permanen.`
-          });
-
-          // Segarkan log audit sehabis aksi sukses
-          fetchAuditLogs();
-
-        } catch (err: any) {
-          console.error(err);
-          Swal.fire({
-            title: "Gagal Menghapus",
-            text: err.message || "Gagal menghapus pendaftar mahasiswa.",
-            icon: "error",
-            confirmButtonColor: "#ef4444"
-          });
-          setFeedback({
-            status: "error",
-            message: err.message || "Gagal menghapus pendaftar."
-          });
-        }
+      message: `Apakah Anda yakin ingin menghapus pendaftaran ID #${idPendaftaran} secara permanen? Tindakan ini tidak bisa dibatalkan dan tercatat di Log Audit.`,
+      cancelLabel: "Batal",
+      confirmLabel: "Ya, Hapus",
+      confirmTone: "danger",
+      onConfirm: () => {
+        void executeDeletePendaftar(idPendaftaran);
       }
     });
   };
@@ -425,14 +400,21 @@ export default function AdminDashboard({ adminUsername, adminNamaOrmawa, onLogou
       document.body.appendChild(link);
       link.click();
       link.parentNode?.removeChild(link);
-      
-      setFeedback({
-        status: "success",
-        message: `Data pendaftaran ${adminNamaOrmawa} berhasil diekspor!`
+
+      setAlertModal({
+        variant: "success",
+        title: "Ekspor CSV Berhasil",
+        message: `Data pendaftaran ${adminNamaOrmawa} berhasil diekspor dan diunduh ke perangkat Anda.`,
+        confirmLabel: "Mengerti"
       });
     } catch (err: any) {
       console.error(err);
-      alert(err.message || "Kesalahan mendownload ekspor CSV.");
+      setAlertModal({
+        variant: "error",
+        title: "Gagal Mengekspor CSV",
+        message: err.message || "Terjadi kesalahan saat mengunduh berkas ekspor CSV.",
+        confirmLabel: "Tutup"
+      });
     }
   };
 
@@ -524,24 +506,6 @@ export default function AdminDashboard({ adminUsername, adminNamaOrmawa, onLogou
           </div>
         </div>
       </div>
-
-      {/* Operasional Box Feedback */}
-      {feedback.status !== "idle" && (
-        <div 
-          className={`flex items-start gap-3 p-3.5 rounded-xl text-xs border ${
-            feedback.status === "success" 
-              ? "bg-emerald-50 border-emerald-200 text-emerald-800" 
-              : "bg-red-50 border-red-200 text-red-800"
-          }`}
-        >
-          {feedback.status === "success" ? (
-            <CheckCircle className="h-4.5 w-4.5 text-emerald-600 mt-0.5" />
-          ) : (
-            <AlertCircle className="h-4.5 w-4.5 text-red-600 mt-0.5" />
-          )}
-          <p>{feedback.message}</p>
-        </div>
-      )}
 
       {/* Sub-tab navigator */}
       <div className="flex flex-wrap border-b border-slate-100 pb-px gap-2">
@@ -1155,6 +1119,22 @@ export default function AdminDashboard({ adminUsername, adminNamaOrmawa, onLogou
           </div>
         </div>
       )}
+
+      {/* Modal Notifikasi & Konfirmasi Mengambang */}
+      <FloatingAlertModal
+        open={Boolean(alertModal)}
+        variant={alertModal?.variant ?? "info"}
+        title={alertModal?.title ?? ""}
+        message={alertModal?.message ?? ""}
+        note={alertModal?.note}
+        cancelLabel={alertModal?.cancelLabel}
+        confirmLabel={alertModal?.confirmLabel}
+        confirmTone={alertModal?.confirmTone}
+        onConfirm={alertModal?.onConfirm}
+        retryLabel={alertModal?.retryLabel}
+        onRetry={alertModal?.onRetry}
+        onClose={() => setAlertModal(null)}
+      />
 
     </div>
   );

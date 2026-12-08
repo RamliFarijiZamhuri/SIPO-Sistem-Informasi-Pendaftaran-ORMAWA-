@@ -14,7 +14,7 @@ import {
   FileSearch
 } from "lucide-react";
 import { StatusSeleksi, Ormawa } from "../types.js";
-import RateLimitModal from "./RateLimitModal.js";
+import FloatingAlertModal, { FloatingAlertState } from "./FloatingAlertModal.js";
 
 interface StatusData {
   nim: string;
@@ -53,8 +53,7 @@ export default function CekStatus({ initialSearch }: CekStatusProps) {
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<SearchField, string>>>({});
   const [loading, setLoading] = useState(false);
   const [searchResult, setSearchResult] = useState<StatusData | null>(null);
-  const [errorState, setErrorState] = useState<{ type: "not_found" | "network"; message: string } | null>(null);
-  const [rateLimitMessage, setRateLimitMessage] = useState("");
+  const [alertModal, setAlertModal] = useState<FloatingAlertState | null>(null);
 
   const ormawaRef = useRef<HTMLSelectElement>(null);
   const nimRef = useRef<HTMLInputElement>(null);
@@ -66,7 +65,7 @@ export default function CekStatus({ initialSearch }: CekStatusProps) {
       if (initialSearch.nim) setNimInput(initialSearch.nim);
       if (initialSearch.kodeRegistrasi) setKodeInput(initialSearch.kodeRegistrasi.toUpperCase());
       setFieldErrors({});
-      setErrorState(null);
+      setAlertModal(null);
     }
   }, [initialSearch]);
 
@@ -84,7 +83,16 @@ export default function CekStatus({ initialSearch }: CekStatusProps) {
       setOrmawaList(result.data || []);
     } catch (err: any) {
       console.error("Gagal memuat list ormawa:", err);
-      setOrmawaError(err.message || "Gagal memuat daftar organisasi dari server.");
+      const errMsg = err.message || "Gagal memuat daftar organisasi dari server.";
+      setOrmawaError(errMsg);
+      setAlertModal({
+        variant: "error",
+        title: "Gagal Memuat Daftar ORMAWA",
+        message: errMsg,
+        retryLabel: "Coba Lagi",
+        onRetry: fetchOrmawa,
+        confirmLabel: "Tutup"
+      });
     } finally {
       window.clearTimeout(timer);
       setShowOrmawaSkeleton(false);
@@ -151,7 +159,7 @@ export default function CekStatus({ initialSearch }: CekStatusProps) {
     const cleanKode = kodeInput.trim().toUpperCase();
 
     setLoading(true);
-    setErrorState(null);
+    setAlertModal(null);
     setSearchResult(null);
 
     try {
@@ -162,20 +170,29 @@ export default function CekStatus({ initialSearch }: CekStatusProps) {
       const result = await response.json();
 
       if (response.status === 429) {
-        setRateLimitMessage(
-          result.message ||
-            "Terlalu banyak percobaan login atau pengecekan status. Silakan tunggu 15 menit sebelum mencoba lagi."
-        );
+        setAlertModal({
+          variant: "warning",
+          title: "Batas Percobaan Tercapai",
+          message:
+            result.message ||
+            "Terlalu banyak percobaan login atau pengecekan status. Silakan tunggu 15 menit sebelum mencoba lagi.",
+          note: "Pembatasan sementara ini diterapkan otomatis oleh sistem keamanan SIPO UNPAM untuk melindungi akun dan privasi data pendaftar.",
+          confirmLabel: "Mengerti"
+        });
         return;
       }
 
       if (!response.ok) {
         const isNotFoundOrInput = response.status === 404 || response.status === 400;
-        setErrorState({
-          type: isNotFoundOrInput ? "not_found" : "network",
+        setAlertModal({
+          variant: isNotFoundOrInput ? "warning" : "error",
+          title: isNotFoundOrInput ? "Data Pendaftaran Tidak Ditemukan" : "Gagal Menghubungi Server",
           message:
             result.message ||
-            "Data pendaftaran tidak ditemukan untuk kombinasi ORMAWA, NIM, dan Kode Registrasi tersebut."
+            "Data pendaftaran tidak ditemukan untuk kombinasi ORMAWA, NIM, dan Kode Registrasi tersebut.",
+          retryLabel: isNotFoundOrInput ? undefined : "Coba Lagi",
+          onRetry: isNotFoundOrInput ? undefined : executeLookup,
+          confirmLabel: "Mengerti"
         });
         return;
       }
@@ -183,9 +200,13 @@ export default function CekStatus({ initialSearch }: CekStatusProps) {
       setSearchResult(result.data);
     } catch (err: any) {
       console.error(err);
-      setErrorState({
-        type: "network",
-        message: "Gagal terhubung ke server. Periksa koneksi internet Anda lalu coba lagi."
+      setAlertModal({
+        variant: "error",
+        title: "Gagal Menghubungi Server",
+        message: "Gagal terhubung ke server. Periksa koneksi internet Anda lalu coba lagi.",
+        retryLabel: "Coba Lagi",
+        onRetry: executeLookup,
+        confirmLabel: "Tutup"
       });
     } finally {
       setLoading(false);
@@ -455,21 +476,15 @@ export default function CekStatus({ initialSearch }: CekStatusProps) {
             </label>
 
             {ormawaError ? (
-              <div
-                role="alert"
-                className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 rounded-md border border-danger-border bg-danger-bg p-3 text-xs text-danger-text"
-              >
-                <div className="flex items-start gap-2">
-                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
-                  <span>{ormawaError}</span>
-                </div>
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 rounded-md border border-border-strong bg-surface-subtle p-3 text-xs text-text-secondary">
+                <span>Daftar ORMAWA belum tersedia. Muat ulang untuk memilih organisasi.</span>
                 <button
                   type="button"
                   onClick={fetchOrmawa}
-                  className="min-h-[44px] sm:min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-sm border border-danger-border bg-surface px-3 py-1.5 text-xs font-bold text-danger-text hover:bg-surface-subtle transition cursor-pointer shrink-0"
+                  className="min-h-[44px] sm:min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-sm border border-primary-border bg-surface px-3 py-1.5 text-xs font-bold text-primary hover:bg-primary-subtle transition cursor-pointer shrink-0"
                 >
                   <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Coba Lagi</span>
+                  <span>Muat Ulang</span>
                 </button>
               </div>
             ) : loadingOrmawas && showOrmawaSkeleton ? (
@@ -622,33 +637,6 @@ export default function CekStatus({ initialSearch }: CekStatusProps) {
         aria-label="Hasil Pengecekan Status Seleksi"
         className="lg:col-span-7 flex flex-col gap-5"
       >
-        {errorState && (
-          <div
-            role="alert"
-            className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-5 rounded-lg bg-danger-bg text-danger-text border border-danger-border shadow-card text-sm"
-          >
-            <div className="flex items-start gap-3">
-              <AlertCircle className="h-5 w-5 shrink-0 mt-0.5" aria-hidden="true" />
-              <div>
-                <span className="font-bold block">
-                  {errorState.type === "not_found" ? "Data Pendaftaran Tidak Ditemukan" : "Gagal Menghubungi Server"}
-                </span>
-                <p className="mt-1 text-xs leading-relaxed">{errorState.message}</p>
-              </div>
-            </div>
-            {errorState.type === "network" && (
-              <button
-                type="button"
-                onClick={executeLookup}
-                className="min-h-[44px] sm:min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-md border border-danger-border bg-surface px-4 py-2 text-xs font-bold text-danger-text hover:bg-surface-subtle transition cursor-pointer shrink-0"
-              >
-                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Coba Lagi</span>
-              </button>
-            )}
-          </div>
-        )}
-
         {searchResult ? (
           <div className="bg-surface rounded-lg border border-border shadow-card p-6 sm:p-8 flex flex-col gap-5">
             <div className="flex items-center justify-between gap-2 border-b border-border pb-4">
@@ -737,11 +725,17 @@ export default function CekStatus({ initialSearch }: CekStatusProps) {
         )}
       </section>
 
-      {/* Modal Ngambang Batas Percobaan (HTTP 429) */}
-      <RateLimitModal
-        open={Boolean(rateLimitMessage)}
-        message={rateLimitMessage}
-        onClose={() => setRateLimitMessage("")}
+      {/* Modal Notifikasi Mengambang */}
+      <FloatingAlertModal
+        open={Boolean(alertModal)}
+        variant={alertModal?.variant ?? "info"}
+        title={alertModal?.title ?? ""}
+        message={alertModal?.message ?? ""}
+        note={alertModal?.note}
+        retryLabel={alertModal?.retryLabel}
+        onRetry={alertModal?.onRetry}
+        confirmLabel={alertModal?.confirmLabel}
+        onClose={() => setAlertModal(null)}
       />
     </div>
   );

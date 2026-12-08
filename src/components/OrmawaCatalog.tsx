@@ -13,6 +13,7 @@ import {
   RefreshCw
 } from "lucide-react";
 import { Ormawa } from "../types.js";
+import FloatingAlertModal, { FloatingAlertState } from "./FloatingAlertModal.js";
 
 interface OrmawaCatalogProps {
   onSelectOrmawaToRegister: (idOrmawa: number) => void;
@@ -32,12 +33,13 @@ function formatDateID(dateStr: string): string {
 export default function OrmawaCatalog({ onSelectOrmawaToRegister }: OrmawaCatalogProps) {
   const [ormawaList, setOrmawaList] = useState<Ormawa[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [hasError, setHasError] = useState(false);
+  const [alertModal, setAlertModal] = useState<FloatingAlertState | null>(null);
   const [expandedId, setExpandedId] = useState<number | null>(null);
 
   const fetchOrmawas = async () => {
     setLoading(true);
-    setError("");
+    setHasError(false);
     try {
       const response = await fetch("/api/ormawa", { credentials: "include" });
       const result = await response.json();
@@ -47,7 +49,16 @@ export default function OrmawaCatalog({ onSelectOrmawaToRegister }: OrmawaCatalo
       setOrmawaList(result.data || []);
     } catch (err: any) {
       console.error("Gagal memuat katalog ORMAWA:", err);
-      setError(err.message || "Tidak dapat terhubung ke server.");
+      const errMsg = err.message || "Tidak dapat terhubung ke server.";
+      setHasError(true);
+      setAlertModal({
+        variant: "error",
+        title: "Gagal Memuat Katalog ORMAWA",
+        message: errMsg,
+        retryLabel: "Coba Lagi",
+        onRetry: fetchOrmawas,
+        confirmLabel: "Tutup"
+      });
     } finally {
       setLoading(false);
     }
@@ -102,22 +113,21 @@ export default function OrmawaCatalog({ onSelectOrmawaToRegister }: OrmawaCatalo
           <Loader2 className="h-8 w-8 animate-spin text-primary" aria-hidden="true" />
           <span className="text-sm font-semibold">Memuat profil seluruh ORMAWA...</span>
         </div>
-      ) : error ? (
-        <div role="alert" className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4 rounded-md bg-danger-bg border border-danger-border text-danger-text text-sm">
-          <div className="flex items-start gap-2.5">
-            <AlertCircle className="h-5 w-5 shrink-0 mt-0.5" aria-hidden="true" />
-            <div>
-              <span className="font-bold block">Gagal Memuat Katalog</span>
-              <p className="mt-0.5 text-xs">{error}</p>
-            </div>
+      ) : hasError ? (
+        <div className="p-10 text-center bg-surface rounded-lg border border-border shadow-card flex flex-col items-center gap-3">
+          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-surface-subtle border border-border text-text-muted">
+            <AlertCircle className="h-6 w-6" aria-hidden="true" />
           </div>
+          <p className="text-sm font-semibold text-text-secondary">
+            Daftar ORMAWA belum berhasil dimuat. Silakan coba muat ulang katalog.
+          </p>
           <button
             type="button"
             onClick={fetchOrmawas}
-            className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-md border border-danger-border bg-surface px-4 py-2 text-xs font-bold text-danger-text hover:bg-surface-subtle transition cursor-pointer shrink-0"
+            className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-md bg-primary hover:bg-primary-hover px-4 py-2 text-xs font-bold text-primary-foreground shadow-card transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           >
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Coba Lagi</span>
+            <span>Muat Ulang Katalog</span>
           </button>
         </div>
       ) : ormawaList.length === 0 ? (
@@ -254,6 +264,18 @@ export default function OrmawaCatalog({ onSelectOrmawaToRegister }: OrmawaCatalo
           })}
         </div>
       )}
+
+      {/* Modal Notifikasi Mengambang */}
+      <FloatingAlertModal
+        open={Boolean(alertModal)}
+        variant={alertModal?.variant ?? "info"}
+        title={alertModal?.title ?? ""}
+        message={alertModal?.message ?? ""}
+        retryLabel={alertModal?.retryLabel}
+        onRetry={alertModal?.onRetry}
+        confirmLabel={alertModal?.confirmLabel}
+        onClose={() => setAlertModal(null)}
+      />
     </div>
   );
 }

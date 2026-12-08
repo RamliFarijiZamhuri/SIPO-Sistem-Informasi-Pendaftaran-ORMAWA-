@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
-import { Plus, Trash2, Layers, Shield, Send, Loader2, CheckCircle, AlertCircle, RefreshCw, KeyRound, Settings, X, Eye, EyeOff, LogOut } from "lucide-react";
-import Swal from "sweetalert2";
+import { Plus, Trash2, Layers, Shield, Send, Loader2, RefreshCw, KeyRound, Settings, X, Eye, EyeOff, LogOut } from "lucide-react";
+import FloatingAlertModal, { FloatingAlertState } from "./FloatingAlertModal.js";
 
 interface SuperAdminDashboardProps {
   adminUsername: string;
@@ -19,10 +19,7 @@ export default function SuperAdminDashboard({ adminUsername, onLogout }: SuperAd
   const [ormawas, setOrmawas] = useState<SuperOrmawaAdmin[]>([]);
   const [loading, setLoading] = useState(false);
   const [btnLoading, setBtnLoading] = useState(false);
-  const [feedback, setFeedback] = useState<{ status: "idle" | "success" | "error"; message: string }>({
-    status: "idle",
-    message: ""
-  });
+  const [alertModal, setAlertModal] = useState<FloatingAlertState | null>(null);
 
   // State Input Form Tambah Ormawa Baru
   const [namaOrmawaInput, setNamaOrmawaInput] = useState("");
@@ -40,7 +37,6 @@ export default function SuperAdminDashboard({ adminUsername, onLogout }: SuperAd
   const [showPasswordNew, setShowPasswordNew] = useState(false);
   const [showPasswordConfirm, setShowPasswordConfirm] = useState(false);
   const [settingsLoading, setSettingsLoading] = useState(false);
-  const [settingsError, setSettingsError] = useState("");
 
   // States Reset Password UKM (Oleh Kampus)
   const [isResetModalOpen, setIsResetModalOpen] = useState(false);
@@ -50,19 +46,27 @@ export default function SuperAdminDashboard({ adminUsername, onLogout }: SuperAd
   const [resetPasswordNew, setResetPasswordNew] = useState("");
   const [showResetPasswordNew, setShowResetPasswordNew] = useState(false);
   const [resetLoadingState, setResetLoadingState] = useState(false);
-  const [resetErrorMsg, setResetErrorMsg] = useState("");
 
   const handleUpdatePassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSettingsError("");
 
     if (!passwordCurrent || !passwordNew || !passwordConfirm) {
-      setSettingsError("Semua input password wajib diisi.");
+      setAlertModal({
+        variant: "warning",
+        title: "Data Sandi Belum Lengkap",
+        message: "Semua kolom kata sandi wajib diisi sebelum menyimpan perubahan.",
+        confirmLabel: "Mengerti"
+      });
       return;
     }
 
     if (passwordNew !== passwordConfirm) {
-      setSettingsError("Sandi baru dan konfirmasi sandi baru tidak cocok.");
+      setAlertModal({
+        variant: "warning",
+        title: "Konfirmasi Sandi Tidak Cocok",
+        message: "Sandi baru dan konfirmasi sandi baru tidak cocok. Silakan periksa kembali.",
+        confirmLabel: "Mengerti"
+      });
       return;
     }
 
@@ -104,26 +108,28 @@ export default function SuperAdminDashboard({ adminUsername, onLogout }: SuperAd
       setShowPasswordNew(false);
       setShowPasswordConfirm(false);
 
-      // Munculkan SweetAlert sukses sesuai instruksi user
-      Swal.fire({
-        title: "Password Anda berhasil diperbarui!",
-        text: "Kredensial baru Anda telah disimpan secara aman di basis data.",
-        icon: "success",
-        confirmButtonColor: "#14b8a6",
-        timer: 4500
+      setAlertModal({
+        variant: "success",
+        title: "Password Berhasil Diperbarui",
+        message: "Kredensial baru Anda telah disimpan secara aman di basis data.",
+        confirmLabel: "Mengerti"
       });
 
     } catch (err: any) {
       console.error(err);
       setSettingsLoading(false);
-      setSettingsError(err.message || "Terjadi galat interaksi server.");
+      setAlertModal({
+        variant: "error",
+        title: "Gagal Memperbarui Password",
+        message: err.message || "Terjadi galat interaksi server.",
+        confirmLabel: "Tutup"
+      });
     }
   };
 
   // Fetch Ormawa & Admin list
   const fetchOrmawasAndAdmins = async () => {
     setLoading(true);
-    setFeedback({ status: "idle", message: "" });
     try {
       const response = await fetch("/api/super/ormawa", {
         credentials: "include"
@@ -139,9 +145,13 @@ export default function SuperAdminDashboard({ adminUsername, onLogout }: SuperAd
       setOrmawas(result.data || []);
     } catch (err: any) {
       console.error(err);
-      setFeedback({
-        status: "error",
-        message: err.message || "Gagal menyegarkan list ormawa kampus dari database."
+      setAlertModal({
+        variant: "error",
+        title: "Gagal Memuat Daftar ORMAWA",
+        message: err.message || "Gagal menyegarkan list ormawa kampus dari database.",
+        retryLabel: "Coba Lagi",
+        onRetry: fetchOrmawasAndAdmins,
+        confirmLabel: "Tutup"
       });
     } finally {
       setLoading(false);
@@ -155,12 +165,13 @@ export default function SuperAdminDashboard({ adminUsername, onLogout }: SuperAd
   // Submit Handler Tambah Ormawa Baru
   const handleAddOrmawa = async (e: React.FormEvent) => {
     e.preventDefault();
-    setFeedback({ status: "idle", message: "" });
 
     if (!namaOrmawaInput.trim() || !adminUsernameInput.trim() || !adminPasswordInput) {
-      setFeedback({
-        status: "error",
-        message: "Nama Ormawa, Username Admin, dan Password wajib diisi dengan lengkap."
+      setAlertModal({
+        variant: "warning",
+        title: "Data ORMAWA Belum Lengkap",
+        message: "Nama Ormawa, Username Admin, dan Password wajib diisi dengan lengkap.",
+        confirmLabel: "Mengerti"
       });
       return;
     }
@@ -168,6 +179,7 @@ export default function SuperAdminDashboard({ adminUsername, onLogout }: SuperAd
     setBtnLoading(true);
 
     try {
+      const namaBaru = namaOrmawaInput.trim();
       const response = await fetch("/api/super/ormawa", {
         method: "POST",
         credentials: "include",
@@ -175,7 +187,7 @@ export default function SuperAdminDashboard({ adminUsername, onLogout }: SuperAd
           "Content-Type": "application/json"
         },
         body: JSON.stringify({
-          nama_ormawa: namaOrmawaInput.trim(),
+          nama_ormawa: namaBaru,
           deskripsi: deskripsiInput.trim(),
           admin_username: adminUsernameInput.trim(),
           admin_password: adminPasswordInput
@@ -193,26 +205,11 @@ export default function SuperAdminDashboard({ adminUsername, onLogout }: SuperAd
         throw new Error(result.message || "Gagal menyimpan Ormawa.");
       }
 
-      // Pemicu SweetAlert2 Toast
-      const Toast = Swal.mixin({
-        toast: true,
-        position: "top-end",
-        showConfirmButton: false,
-        timer: 3000,
-        timerProgressBar: true,
-        didOpen: (toast) => {
-          toast.addEventListener("mouseenter", Swal.stopTimer);
-          toast.addEventListener("mouseleave", Swal.resumeTimer);
-        }
-      });
-      Toast.fire({
-        icon: "success",
-        title: `ORMAWA "${namaOrmawaInput.trim()}" Berhasil Ditambahkan!`
-      });
-
-      setFeedback({
-        status: "success",
-        message: result.message || "Berhasil mendaftarkan ORMAWA baru!"
+      setAlertModal({
+        variant: "success",
+        title: "ORMAWA Berhasil Ditambahkan",
+        message: result.message || `ORMAWA "${namaBaru}" beserta akun administratornya berhasil didaftarkan.`,
+        confirmLabel: "Mengerti"
       });
 
       // Clear input form
@@ -227,83 +224,71 @@ export default function SuperAdminDashboard({ adminUsername, onLogout }: SuperAd
 
     } catch (err: any) {
       console.error(err);
-      Swal.fire({
-        title: "Gagal Menyimpan",
-        text: err.message || "Gagal menyimpan Ormawa.",
-        icon: "error",
-        confirmButtonColor: "#ef4444"
-      });
-      setFeedback({
-        status: "error",
-        message: err.message || "Koneksi ke sistem bermasalah."
+      setAlertModal({
+        variant: "error",
+        title: "Gagal Menyimpan ORMAWA",
+        message: err.message || "Gagal menyimpan Ormawa.",
+        confirmLabel: "Tutup"
       });
     } finally {
       setBtnLoading(false);
     }
   };
 
+  // Eksekusi hapus Ormawa setelah dikonfirmasi melalui modal mengambang
+  const executeDeleteOrmawa = async (idOrmawa: number, namaOrmawa: string) => {
+    setLoading(true);
+    try {
+      const response = await fetch(`/api/super/ormawa/${idOrmawa}`, {
+        method: "DELETE",
+        credentials: "include"
+      });
+
+      if (response.status === 401) {
+        onLogout();
+        return;
+      }
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.message || "Gagal menghapus Ormawa.");
+      }
+
+      setAlertModal({
+        variant: "success",
+        title: "ORMAWA Berhasil Dihapus",
+        message:
+          result.message ||
+          `ORMAWA "${namaOrmawa}" telah berhasil dihapus dari sistem beserta seluruh data anggotanya.`,
+        confirmLabel: "Mengerti"
+      });
+
+      // Segarkan list Ormawa dinamis via AJAX
+      fetchOrmawasAndAdmins();
+    } catch (err: any) {
+      console.error(err);
+      setAlertModal({
+        variant: "error",
+        title: "Gagal Menghapus ORMAWA",
+        message: err.message || "Terjadi kesalahan saat menghapus ORMAWA.",
+        confirmLabel: "Tutup"
+      });
+      setLoading(false);
+    }
+  };
+
   // Delete Handler Hapus Ormawa Cascaded
-  const handleDeleteOrmawa = async (idOrmawa: number, namaOrmawa: string) => {
-    Swal.fire({
-      title: "Apakah Anda Yakin?",
-      text: `ORMAWA "${namaOrmawa}" dan seluruh data pendaftaran di dalamnya akan dihapus secara permanen dari sistem!`,
-      icon: "warning",
-      showCancelButton: true,
-      confirmButtonColor: "#ef4444", // Merah kontras (Bahaya)
-      cancelButtonColor: "#64748b", // Abu-abu slate (Aman)
-      confirmButtonText: "Ya, Hapus!",
-      cancelButtonText: "Batal",
-      reverseButtons: true
-    }).then(async (swalResult) => {
-      if (swalResult.isConfirmed) {
-        setLoading(true);
-        try {
-          const response = await fetch(`/api/super/ormawa/${idOrmawa}`, {
-            method: "DELETE",
-            credentials: "include"
-          });
-
-          if (response.status === 401) {
-            onLogout();
-            return;
-          }
-
-          const result = await response.json();
-
-          if (!response.ok) {
-            throw new Error(result.message || "Gagal menghapus Ormawa.");
-          }
-
-          // Munculkan pop-up sukses penutup
-          Swal.fire({
-            title: "Terhapus!",
-            text: `ORMAWA "${namaOrmawa}" telah berhasil dihapus dari sistem beserta seluruh anggotanya.`,
-            icon: "success",
-            confirmButtonColor: "#14b8a6"
-          });
-
-          setFeedback({
-            status: "success",
-            message: result.message || `ORMAWA "${namaOrmawa}" beserta seluruh datanya berhasil dihapus.`
-          });
-
-          // Segarkan list Ormawa dinamis via AJAX
-          fetchOrmawasAndAdmins();
-
-        } catch (err: any) {
-          console.error(err);
-          Swal.fire({
-            title: "Gagal Menghapus",
-            text: err.message || "Terjadi kesalahan saat menghapus ORMAWA.",
-            icon: "error",
-            confirmButtonColor: "#ef4444"
-          });
-          setFeedback({
-            status: "error",
-            message: err.message || "Terjadi kesalahan saat menghapus ORMAWA."
-          });
-          setLoading(false);
-        }
+  const handleDeleteOrmawa = (idOrmawa: number, namaOrmawa: string) => {
+    setAlertModal({
+      variant: "warning",
+      title: "Hapus ORMAWA Permanen?",
+      message: `ORMAWA "${namaOrmawa}" dan seluruh data pendaftaran di dalamnya akan dihapus secara permanen dari sistem.`,
+      cancelLabel: "Batal",
+      confirmLabel: "Ya, Hapus",
+      confirmTone: "danger",
+      onConfirm: () => {
+        void executeDeleteOrmawa(idOrmawa, namaOrmawa);
       }
     });
   };
@@ -315,35 +300,11 @@ export default function SuperAdminDashboard({ adminUsername, onLogout }: SuperAd
     setResetUsernameAdmin(usernameAdmin);
     setResetPasswordNew("");
     setShowResetPasswordNew(false);
-    setResetErrorMsg("");
     setResetLoadingState(false);
     setIsResetModalOpen(true);
   };
 
-  const handleResetPasswordSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setResetErrorMsg("");
-
-    if (!resetPasswordNew || resetPasswordNew.trim().length === 0) {
-      setResetErrorMsg("Password baru tidak boleh kosong.");
-      return;
-    }
-
-    // Tanyakan konfirmasi terlebih dahulu dengan alert estetik
-    const confirmResult = await Swal.fire({
-      title: "Apakah Anda yakin?",
-      text: `Apakah Anda yakin ingin mereset password untuk ORMAWA "${resetNamaOrmawa}"?`,
-      icon: "warning",
-      showCancelButton: true,
-      confirmButtonColor: "#0f172a",
-      cancelButtonColor: "#64748b",
-      confirmButtonText: "Ya, Reset!",
-      cancelButtonText: "Batal",
-      reverseButtons: true
-    });
-
-    if (!confirmResult.isConfirmed) return;
-
+  const executeResetPassword = async () => {
     try {
       setResetLoadingState(true);
       const response = await fetch("/api/super/reset-password", {
@@ -375,11 +336,11 @@ export default function SuperAdminDashboard({ adminUsername, onLogout }: SuperAd
 
       // Berhasil
       setIsResetModalOpen(false);
-      Swal.fire({
-        title: "Kata Sandi Berhasil Di-reset!",
-        text: resData.message || `Password untuk ORMAWA "${resetNamaOrmawa}" berhasil diperbarui.`,
-        icon: "success",
-        confirmButtonColor: "#14b8a6"
+      setAlertModal({
+        variant: "success",
+        title: "Kata Sandi Berhasil Di-reset",
+        message: resData.message || `Password untuk ORMAWA "${resetNamaOrmawa}" berhasil diperbarui.`,
+        confirmLabel: "Mengerti"
       });
 
       // Refresh list ormawa
@@ -388,8 +349,38 @@ export default function SuperAdminDashboard({ adminUsername, onLogout }: SuperAd
     } catch (err: any) {
       console.error(err);
       setResetLoadingState(false);
-      setResetErrorMsg(err.message || "Terjadi galat pada server.");
+      setAlertModal({
+        variant: "error",
+        title: "Gagal Mereset Kata Sandi",
+        message: err.message || "Terjadi galat pada server.",
+        confirmLabel: "Tutup"
+      });
     }
+  };
+
+  const handleResetPasswordSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+
+    if (!resetPasswordNew || resetPasswordNew.trim().length === 0) {
+      setAlertModal({
+        variant: "warning",
+        title: "Kata Sandi Baru Kosong",
+        message: "Password baru tidak boleh kosong. Silakan masukkan sandi pengganti.",
+        confirmLabel: "Mengerti"
+      });
+      return;
+    }
+
+    setAlertModal({
+      variant: "warning",
+      title: "Konfirmasi Reset Sandi",
+      message: `Apakah Anda yakin ingin mereset password untuk ORMAWA "${resetNamaOrmawa}"? Sesi lama admin tersebut akan otomatis dicabut.`,
+      cancelLabel: "Batal",
+      confirmLabel: "Ya, Reset Sandi",
+      onConfirm: () => {
+        void executeResetPassword();
+      }
+    });
   };
 
   return (
@@ -430,28 +421,6 @@ export default function SuperAdminDashboard({ adminUsername, onLogout }: SuperAd
           </button>
         </div>
       </div>
-
-      {/* Box Feedback */}
-      {feedback.status !== "idle" && (
-        <div
-          className={`flex items-start gap-3 p-4 rounded-xl text-xs border ${feedback.status === "success"
-              ? "bg-emerald-50 border-emerald-200 text-emerald-800"
-              : "bg-amber-50 border-amber-200 text-amber-800"
-            }`}
-        >
-          {feedback.status === "success" ? (
-            <CheckCircle className="h-5 w-5 shrink-0 text-emerald-600 mt-0.5" />
-          ) : (
-            <AlertCircle className="h-5 w-5 shrink-0 text-amber-600 mt-0.5" />
-          )}
-          <div>
-            <span className="font-semibold block">
-              {feedback.status === "success" ? "Berhasil!" : "Kesalahan Operasional"}
-            </span>
-            <p className="mt-0.5">{feedback.message}</p>
-          </div>
-        </div>
-      )}
 
       {/* layout Grid: List Ormawa & Form Tambah */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -537,7 +506,7 @@ export default function SuperAdminDashboard({ adminUsername, onLogout }: SuperAd
               <h3 className="text-sm font-bold text-slate-800 uppercase tracking-wider">Tambah Ormawa &amp; Admin</h3>
             </div>
 
-            <form onSubmit={handleAddOrmawa} className="flex flex-col gap-4">
+            <form onSubmit={handleAddOrmawa} noValidate className="flex flex-col gap-4">
 
               {/* input nama ormawa */}
               <div className="flex flex-col gap-1">
@@ -685,7 +654,6 @@ export default function SuperAdminDashboard({ adminUsername, onLogout }: SuperAd
               <button
                 onClick={() => {
                   setIsSettingsOpen(false);
-                  setSettingsError("");
                   setPasswordCurrent("");
                   setPasswordNew("");
                   setPasswordConfirm("");
@@ -699,13 +667,7 @@ export default function SuperAdminDashboard({ adminUsername, onLogout }: SuperAd
               </button>
             </div>
 
-            {settingsError && (
-              <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-850 font-semibold text-2xs leading-relaxed">
-                ⚠️ {settingsError}
-              </div>
-            )}
-
-            <form onSubmit={handleUpdatePassword} className="flex flex-col gap-4">
+            <form onSubmit={handleUpdatePassword} noValidate className="flex flex-col gap-4">
 
               {/* password_saat_ini */}
               <div className="flex flex-col gap-1">
@@ -787,7 +749,6 @@ export default function SuperAdminDashboard({ adminUsername, onLogout }: SuperAd
                   type="button"
                   onClick={() => {
                     setIsSettingsOpen(false);
-                    setSettingsError("");
                     setPasswordCurrent("");
                     setPasswordNew("");
                     setPasswordConfirm("");
@@ -834,7 +795,6 @@ export default function SuperAdminDashboard({ adminUsername, onLogout }: SuperAd
               <button
                 onClick={() => {
                   setIsResetModalOpen(false);
-                  setResetErrorMsg("");
                   setResetPasswordNew("");
                   setShowResetPasswordNew(false);
                 }}
@@ -844,13 +804,7 @@ export default function SuperAdminDashboard({ adminUsername, onLogout }: SuperAd
               </button>
             </div>
 
-            {resetErrorMsg && (
-              <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-850 font-semibold text-2xs leading-relaxed">
-                ⚠️ {resetErrorMsg}
-              </div>
-            )}
-
-            <form onSubmit={handleResetPasswordSubmit} className="flex flex-col gap-4">
+            <form onSubmit={handleResetPasswordSubmit} noValidate className="flex flex-col gap-4">
 
               {/* Target_Info */}
               <div className="rounded-xl bg-slate-50 border border-slate-100 p-3 flex flex-col gap-1 text-2xs font-semibold text-slate-600">
@@ -888,7 +842,6 @@ export default function SuperAdminDashboard({ adminUsername, onLogout }: SuperAd
                   type="button"
                   onClick={() => {
                     setIsResetModalOpen(false);
-                    setResetErrorMsg("");
                     setResetPasswordNew("");
                     setShowResetPasswordNew(false);
                   }}
@@ -916,6 +869,21 @@ export default function SuperAdminDashboard({ adminUsername, onLogout }: SuperAd
           </div>
         </div>
       )}
+      {/* Modal Notifikasi & Konfirmasi Mengambang */}
+      <FloatingAlertModal
+        open={Boolean(alertModal)}
+        variant={alertModal?.variant ?? "info"}
+        title={alertModal?.title ?? ""}
+        message={alertModal?.message ?? ""}
+        note={alertModal?.note}
+        cancelLabel={alertModal?.cancelLabel}
+        confirmLabel={alertModal?.confirmLabel}
+        confirmTone={alertModal?.confirmTone}
+        onConfirm={alertModal?.onConfirm}
+        retryLabel={alertModal?.retryLabel}
+        onRetry={alertModal?.onRetry}
+        onClose={() => setAlertModal(null)}
+      />
     </div>
   );
 }
