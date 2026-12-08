@@ -10,9 +10,12 @@ coverage/
 # SQLite Database and Journals
 *.sqlite
 *.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
 *.db
 *.db-journal
 ormawa.sqlite
+superadmin_config.json
 
 # IDE and Editors
 .vscode/

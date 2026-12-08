@@ -1,162 +1,172 @@
 import React, { useState } from "react";
-import { GraduationCap, ShieldCheck, ClipboardCheck, PencilLine, Menu, X } from "lucide-react";
+import { GraduationCap, ShieldCheck, ClipboardCheck, PencilLine, Building2, Menu, X } from "lucide-react";
 
 interface NavbarProps {
   activeTab: string;
   setActiveTab: (tab: string) => void;
   isAdminLoggedIn: boolean;
-  onLogout: () => void;
 }
 
-export default function Navbar({ activeTab, setActiveTab, isAdminLoggedIn, onLogout }: NavbarProps) {
+export default function Navbar({ activeTab, setActiveTab, isAdminLoggedIn }: NavbarProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const handleTabClick = (tab: string) => {
     setActiveTab(tab);
-    setMobileMenuOpen(false); // Tutup menu mobile setelah klik
+    setMobileMenuOpen(false);
   };
 
   return (
-    <header className="sticky top-0 z-40 w-full bg-slate-900 border-b border-slate-800 text-white shadow-md">
+    <header className="sticky top-0 z-40 w-full bg-surface-inverse border-b border-border-inverse text-text-inverse shadow-card">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-        
         {/* Logo & Judul Sistem */}
         <div className="flex items-center gap-3 flex-shrink-0">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-teal-500 text-slate-950">
-            <GraduationCap className="h-6 w-6 font-bold" />
+          <div className="flex h-10 w-10 items-center justify-center rounded-sm bg-surface-inverse-hover border border-border-inverse text-accent-gold">
+            <GraduationCap className="h-6 w-6" aria-hidden="true" />
           </div>
           <div className="hidden sm:block">
-            <h1 className="text-base font-bold tracking-tight text-slate-100 sm:text-lg">
-              ORMAWA <span className="text-teal-400">Pendaftaran</span>
+            <h1 className="text-base font-bold tracking-tight text-text-inverse sm:text-lg leading-tight">
+              ORMAWA <span className="text-accent-gold">UNPAM</span>
             </h1>
-            <p className="text-2xs text-slate-400 leading-none">
+            <p className="text-xs text-text-inverse-muted leading-none mt-0.5">
               Sistem Informasi Pendaftaran Online • v1.1
             </p>
           </div>
           <div className="sm:hidden">
-            <h1 className="text-sm font-bold tracking-tight text-slate-100">
-              ORMAWA
+            <h1 className="text-sm font-bold tracking-tight text-text-inverse">
+              ORMAWA <span className="text-accent-gold">UNPAM</span>
             </h1>
           </div>
         </div>
 
         {/* Menu Navigasi Tabs - Desktop */}
-        <nav className="hidden md:flex space-x-1 rounded-xl bg-slate-950/60 p-1 border border-slate-800/80">
+        <nav
+          aria-label="Navigasi Utama"
+          className="hidden md:flex items-center space-x-1 rounded-md bg-surface-inverse-hover/80 p-1 border border-border-inverse"
+        >
           <button
-            onClick={() => handleTabClick("daftar")}
-            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
-              activeTab === "daftar"
-                ? "bg-teal-500 text-slate-950 shadow-sm"
-                : "text-slate-400 hover:text-slate-200 hover:bg-slate-800"
+            type="button"
+            onClick={() => handleTabClick("katalog")}
+            className={`min-h-[38px] flex items-center gap-1.5 rounded-sm px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-gold ${
+              activeTab === "katalog"
+                ? "bg-surface text-primary shadow-card"
+                : "text-text-inverse hover:bg-surface-inverse-hover"
             }`}
           >
-            <PencilLine className="h-3.5 w-3.5" />
+            <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Katalog ORMAWA</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleTabClick("daftar")}
+            className={`min-h-[38px] flex items-center gap-1.5 rounded-sm px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-gold ${
+              activeTab === "daftar"
+                ? "bg-surface text-primary shadow-card"
+                : "text-text-inverse hover:bg-surface-inverse-hover"
+            }`}
+          >
+            <PencilLine className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Daftar Baru</span>
           </button>
-          
+
           <button
+            type="button"
             onClick={() => handleTabClick("cek-status")}
-            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
+            className={`min-h-[38px] flex items-center gap-1.5 rounded-sm px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-gold ${
               activeTab === "cek-status"
-                ? "bg-teal-500 text-slate-950 shadow-sm"
-                : "text-slate-400 hover:text-slate-200 hover:bg-slate-800"
+                ? "bg-surface text-primary shadow-card"
+                : "text-text-inverse hover:bg-surface-inverse-hover"
             }`}
           >
-            <ClipboardCheck className="h-3.5 w-3.5" />
+            <ClipboardCheck className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Cek Status</span>
           </button>
 
           <button
+            type="button"
             onClick={() => handleTabClick("admin")}
-            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
+            className={`min-h-[38px] flex items-center gap-1.5 rounded-sm px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-gold ${
               activeTab === "admin"
-                ? "bg-teal-500 text-slate-950 shadow-sm"
-                : "text-slate-400 hover:text-slate-200 hover:bg-slate-800"
+                ? "bg-surface text-primary shadow-card"
+                : "text-text-inverse hover:bg-surface-inverse-hover"
             }`}
           >
-            <ShieldCheck className="h-3.5 w-3.5" />
-            <span>Admin {isAdminLoggedIn && "✓"}</span>
+            <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Portal Admin{isAdminLoggedIn ? " (Aktif)" : ""}</span>
           </button>
         </nav>
 
-        {/* Tombol Logout Desktop */}
-        {isAdminLoggedIn && activeTab === "admin" && (
-          <button
-            onClick={onLogout}
-            className="hidden md:block rounded-lg border border-red-500/30 bg-red-950/20 px-3 py-1.5 text-xs font-semibold text-red-400 transition-all hover:bg-red-950/40 hover:text-red-300"
-          >
-            Keluar Admin
-          </button>
-        )}
-
         {/* Hamburger Menu Button - Mobile */}
         <button
+          type="button"
           onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-          className="md:hidden p-2 rounded-lg hover:bg-slate-800 transition"
-          aria-label="Toggle menu"
+          className="md:hidden min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-sm hover:bg-surface-inverse-hover transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-gold"
+          aria-label="Buka atau tutup menu navigasi"
+          aria-expanded={mobileMenuOpen}
         >
           {mobileMenuOpen ? (
-            <X className="h-5 w-5" />
+            <X className="h-5 w-5" aria-hidden="true" />
           ) : (
-            <Menu className="h-5 w-5" />
+            <Menu className="h-5 w-5" aria-hidden="true" />
           )}
         </button>
       </div>
 
       {/* Mobile Menu - Slide Down */}
       {mobileMenuOpen && (
-        <div className="md:hidden border-t border-slate-800 bg-slate-950/95 animate-in fade-in slide-in-from-top-2">
-          <nav className="flex flex-col p-4 space-y-2">
+        <div className="md:hidden border-t border-border-inverse bg-surface-inverse-hover">
+          <nav aria-label="Navigasi Mobile" className="flex flex-col p-4 space-y-2">
             <button
-              onClick={() => handleTabClick("daftar")}
-              className={`flex items-center gap-1.5 rounded-lg px-4 py-3 text-sm font-semibold transition-all w-full text-left ${
-                activeTab === "daftar"
-                  ? "bg-teal-500 text-slate-950 shadow-sm"
-                  : "text-slate-400 hover:text-slate-200 hover:bg-slate-800"
+              type="button"
+              onClick={() => handleTabClick("katalog")}
+              className={`min-h-[44px] flex items-center gap-2 rounded-sm px-4 py-3 text-sm font-bold transition-all w-full text-left cursor-pointer ${
+                activeTab === "katalog"
+                  ? "bg-surface text-primary shadow-card"
+                  : "text-text-inverse hover:bg-surface-inverse"
               }`}
             >
-              <PencilLine className="h-4 w-4" />
+              <Building2 className="h-4 w-4" aria-hidden="true" />
+              <span>Katalog ORMAWA</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleTabClick("daftar")}
+              className={`min-h-[44px] flex items-center gap-2 rounded-sm px-4 py-3 text-sm font-bold transition-all w-full text-left cursor-pointer ${
+                activeTab === "daftar"
+                  ? "bg-surface text-primary shadow-card"
+                  : "text-text-inverse hover:bg-surface-inverse"
+              }`}
+            >
+              <PencilLine className="h-4 w-4" aria-hidden="true" />
               <span>Daftar Baru</span>
             </button>
-            
+
             <button
+              type="button"
               onClick={() => handleTabClick("cek-status")}
-              className={`flex items-center gap-1.5 rounded-lg px-4 py-3 text-sm font-semibold transition-all w-full text-left ${
+              className={`min-h-[44px] flex items-center gap-2 rounded-sm px-4 py-3 text-sm font-bold transition-all w-full text-left cursor-pointer ${
                 activeTab === "cek-status"
-                  ? "bg-teal-500 text-slate-950 shadow-sm"
-                  : "text-slate-400 hover:text-slate-200 hover:bg-slate-800"
+                  ? "bg-surface text-primary shadow-card"
+                  : "text-text-inverse hover:bg-surface-inverse"
               }`}
             >
-              <ClipboardCheck className="h-4 w-4" />
+              <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
               <span>Cek Status</span>
             </button>
 
             <button
+              type="button"
               onClick={() => handleTabClick("admin")}
-              className={`flex items-center gap-1.5 rounded-lg px-4 py-3 text-sm font-semibold transition-all w-full text-left ${
+              className={`min-h-[44px] flex items-center gap-2 rounded-sm px-4 py-3 text-sm font-bold transition-all w-full text-left cursor-pointer ${
                 activeTab === "admin"
-                  ? "bg-teal-500 text-slate-950 shadow-sm"
-                  : "text-slate-400 hover:text-slate-200 hover:bg-slate-800"
+                  ? "bg-surface text-primary shadow-card"
+                  : "text-text-inverse hover:bg-surface-inverse"
               }`}
             >
-              <ShieldCheck className="h-4 w-4" />
-              <span>Admin {isAdminLoggedIn && "✓"}</span>
+              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+              <span>Portal Admin{isAdminLoggedIn ? " (Aktif)" : ""}</span>
             </button>
-
-            {isAdminLoggedIn && activeTab === "admin" && (
-              <>
-                <div className="border-t border-slate-800 my-2"></div>
-                <button
-                  onClick={() => {
-                    onLogout();
-                    setMobileMenuOpen(false);
-                  }}
-                  className="flex items-center gap-1.5 rounded-lg px-4 py-3 text-sm font-semibold text-red-400 hover:bg-red-950/40 transition-all w-full text-left border border-red-500/30 bg-red-950/20"
-                >
-                  <span>Keluar Admin</span>
-                </button>
-              </>
-            )}
           </nav>
         </div>
       )}

@@ -15,8 +15,23 @@ export default defineConfig(() => {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modifyâfile watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',
-      // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
-      watch: process.env.DISABLE_HMR === 'true' ? null : {},
+      // Disable file watching when DISABLE_HMR is true; otherwise ignore SQLite/WAL & server files
+      // so database writes (e.g. login audit log) never trigger an unwanted browser full-reload.
+      watch:
+        process.env.DISABLE_HMR === 'true'
+          ? null
+          : {
+              ignored: [
+                '**/*.sqlite',
+                '**/*.sqlite-wal',
+                '**/*.sqlite-shm',
+                '**/*.sqlite-journal',
+                '**/*.db',
+                '**/superadmin_config.json',
+                '**/server/**',
+                '**/dist/**',
+              ],
+            },
     },
   };
 });

@@ -1,1 +1,198 @@
 @import "tailwindcss";
+
+/* ============================================================================
+   LAPIS 1 (:root) — Raw Design Tokens berbasis ruang warna OKLCH (sRGB-safe)
+   Semua pasangan warna terverifikasi memenuhi WCAG 2.2 Level AA:
+   - Teks normal >= 4.5:1 (WCAG 1.4.3)
+   - Border kontrol & focus ring >= 3.0:1 (WCAG 1.4.11 & 2.4.7)
+   ============================================================================ */
+:root {
+  /* Brand / Primary (Biru Royal Universitas Pamulang — Cerah, Akademik & Berwibawa) */
+  --raw-primary-50: oklch(0.958 0.018 250);
+  --raw-primary-300: oklch(0.605 0.140 254);
+  --raw-primary-500: oklch(0.550 0.168 256);
+  --raw-primary-600: oklch(0.495 0.165 258);
+  --raw-primary-700: oklch(0.435 0.148 258);
+  --raw-primary-800: oklch(0.375 0.130 258);
+
+  /* Header / Hero Surface (Biru Logo UNPAM + Aksen Emas Logo UNPAM) */
+  --raw-sky-header: oklch(0.470 0.155 258);
+  --raw-sky-header-hover: oklch(0.415 0.142 258);
+  --raw-sky-header-border: oklch(0.560 0.140 255);
+  --raw-accent-gold: oklch(0.900 0.140 92);
+  --raw-on-sky-primary: oklch(1 0 0);
+  --raw-on-sky-muted: oklch(0.955 0.016 245);
+
+  /* Neutral / Airy Sky-Slate (Permukaan Cerah, Teks & Garis Batas) */
+  --raw-neutral-0: oklch(1 0 0);
+  --raw-neutral-50: oklch(0.988 0.006 232);
+  --raw-neutral-100: oklch(0.962 0.014 235);
+  --raw-neutral-200: oklch(0.905 0.014 245);
+  --raw-neutral-400: oklch(0.625 0.024 248);
+  --raw-neutral-500: oklch(0.515 0.020 250);
+  --raw-neutral-600: oklch(0.435 0.024 250);
+  --raw-neutral-900: oklch(0.245 0.028 252);
+
+  /* Semantic: Success (Fresh Mint-Emerald — Lolos / Aktif / Berhasil) */
+  --raw-success-bg: oklch(0.968 0.024 158);
+  --raw-success-border: oklch(0.615 0.125 156);
+  --raw-success-text: oklch(0.425 0.100 156);
+  --raw-success-solid: oklch(0.510 0.115 156);
+  --raw-success-solid-hover: oklch(0.455 0.110 156);
+
+  /* Semantic: Warning (Sunny Marigold-Amber — Pending / Perhatian) */
+  --raw-warning-bg: oklch(0.974 0.032 90);
+  --raw-warning-border: oklch(0.640 0.130 74);
+  --raw-warning-text: oklch(0.470 0.100 68);
+  --raw-warning-solid: oklch(0.540 0.115 68);
+
+  /* Semantic: Danger (Lively Coral-Rose — Ditolak / Error / Destructive) */
+  --raw-danger-bg: oklch(0.970 0.014 18);
+  --raw-danger-border: oklch(0.610 0.175 20);
+  --raw-danger-text: oklch(0.490 0.175 20);
+  --raw-danger-solid: oklch(0.545 0.190 20);
+  --raw-danger-solid-hover: oklch(0.485 0.185 20);
+
+  /* Semantic: Info (Bright Ocean-Sky — Jadwal / Informasi) */
+  --raw-info-bg: oklch(0.966 0.018 232);
+  --raw-info-border: oklch(0.615 0.115 236);
+  --raw-info-text: oklch(0.460 0.095 236);
+
+  /* Elevasi / Shadow Ringan Bernuansa Biru Langit */
+  --raw-shadow-card: 0 1px 2px oklch(0.320 0.050 254 / 0.05), 0 6px 18px -4px oklch(0.320 0.060 254 / 0.07);
+  --raw-shadow-modal: 0 22px 44px -12px oklch(0.280 0.055 254 / 0.22), 0 4px 12px -2px oklch(0.280 0.050 254 / 0.08);
+}
+
+/* ============================================================================
+   LAPIS 2 (@theme inline) — Semantic Role Tokens untuk Utility Tailwind CSS v4
+   ============================================================================ */
+@theme inline {
+  /* Surface & Canvas */
+  --color-bg: var(--raw-neutral-50);
+  --color-surface: var(--raw-neutral-0);
+  --color-surface-subtle: var(--raw-neutral-100);
+  --color-surface-inverse: var(--raw-sky-header);
+  --color-surface-inverse-hover: var(--raw-sky-header-hover);
+
+  /* Text */
+  --color-text-primary: var(--raw-neutral-900);
+  --color-text-secondary: var(--raw-neutral-600);
+  --color-text-muted: var(--raw-neutral-500);
+  --color-text-inverse: var(--raw-on-sky-primary);
+  --color-text-inverse-muted: var(--raw-on-sky-muted);
+
+  /* Borders */
+  --color-border: var(--raw-neutral-200);
+  --color-border-strong: var(--raw-neutral-400);
+  --color-border-inverse: var(--raw-sky-header-border);
+
+  /* Brand & Interactive */
+  --color-primary: var(--raw-primary-600);
+  --color-primary-hover: var(--raw-primary-700);
+  --color-primary-active: var(--raw-primary-800);
+  --color-primary-foreground: var(--raw-neutral-0);
+  --color-primary-subtle: var(--raw-primary-50);
+  --color-primary-border: var(--raw-primary-300);
+  --color-accent-gold: var(--raw-accent-gold);
+  --color-ring: var(--raw-primary-500);
+
+  /* Status: Success (Lolos) */
+  --color-success-bg: var(--raw-success-bg);
+  --color-success-text: var(--raw-success-text);
+  --color-success-border: var(--raw-success-border);
+  --color-success: var(--raw-success-solid);
+  --color-success-hover: var(--raw-success-solid-hover);
+  --color-success-foreground: var(--raw-neutral-0);
+
+  /* Status: Warning (Pending) */
+  --color-warning-bg: var(--raw-warning-bg);
+  --color-warning-text: var(--raw-warning-text);
+  --color-warning-border: var(--raw-warning-border);
+  --color-warning: var(--raw-warning-solid);
+  --color-warning-foreground: var(--raw-neutral-0);
+
+  /* Status: Danger (Ditolak / Error) */
+  --color-danger-bg: var(--raw-danger-bg);
+  --color-danger-text: var(--raw-danger-text);
+  --color-danger-border: var(--raw-danger-border);
+  --color-danger: var(--raw-danger-solid);
+  --color-danger-hover: var(--raw-danger-solid-hover);
+  --color-danger-foreground: var(--raw-neutral-0);
+
+  /* Status: Info */
+  --color-info-bg: var(--raw-info-bg);
+  --color-info-text: var(--raw-info-text);
+  --color-info-border: var(--raw-info-border);
+
+  /* Tipografi */
+  --font-sans: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Skala Spacing, Radius & Shadow */
+  --spacing: 0.25rem;
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --shadow-card: var(--raw-shadow-card);
+  --shadow-modal: var(--raw-shadow-modal);
+}
+
+/* ============================================================================
+   BASE & ACCESSIBILITY DEFAULTS
+   ============================================================================ */
+@layer base {
+  html,
+  body {
+    overflow-x: clip;
+    font-family: var(--font-sans);
+    background-color: var(--color-bg);
+    color: var(--color-text-primary);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+}
+
+/* Sinkronisasi Tema SweetAlert2 dengan Design Tokens :root */
+.swal2-popup {
+  font-family: var(--font-sans) !important;
+  background-color: var(--color-surface) !important;
+  color: var(--color-text-primary) !important;
+  border: 1px solid var(--color-border) !important;
+  border-radius: var(--radius-lg) !important;
+  box-shadow: var(--shadow-modal) !important;
+}
+
+.swal2-title {
+  color: var(--color-text-primary) !important;
+  font-weight: 700 !important;
+}
+
+.swal2-html-container {
+  color: var(--color-text-secondary) !important;
+}
+
+.swal2-confirm,
+.swal2-cancel {
+  border-radius: var(--radius-md) !important;
+  font-weight: 700 !important;
+  min-height: 44px !important;
+  padding: 0.5rem 1.25rem !important;
+}
+
+.swal2-confirm:focus-visible,
+.swal2-cancel:focus-visible {
+  outline: none !important;
+  box-shadow: 0 0 0 2px var(--color-surface), 0 0 0 4px var(--color-ring) !important;
+}
+
+/* Menghormati preferensi pengguna untuk mengurangi animasi (WCAG 2.2 / prefers-reduced-motion) */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
