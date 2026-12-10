@@ -1,5 +1,7 @@
 # 🎓 SIPO: Sistem Informasi Pendaftaran Online ORMAWA — Universitas Pamulang (v1.1 Multi-Tenant)
 
+[![CI — Lint, Test & Build](https://github.com/RamliFarijiZamhuri/SIPO-Sistem-Informasi-Pendaftaran-ORMAWA-/actions/workflows/ci.yml/badge.svg)](https://github.com/RamliFarijiZamhuri/SIPO-Sistem-Informasi-Pendaftaran-ORMAWA-/actions/workflows/ci.yml)
+
 **SIPO (Sistem Informasi Pendaftaran Online ORMAWA)** adalah aplikasi web *full-stack* berbasis TypeScript untuk mendigitalisasi dan mendesentralisasi proses pendaftaran serta seleksi anggota baru Organisasi Kemahasiswaan (ORMAWA) **Universitas Pamulang (UNPAM)**.
 
 Aplikasi ini menerapkan arsitektur **Multi-Tenant (Isolated Tenant Data)** di mana setiap ORMAWA memiliki ruang kelola terisolasi (anti-IDOR), dilengkapi **Katalog & Periode Rekrutmen**, **Kode Registrasi Unik** beserta fitur **Lihat Ulang Kode**, **Help Desk / Lapor Admin ORMAWA**, **Modal Notifikasi Mengambang Terpadu**, **Notifikasi Email SMTP (Nodemailer)** dengan *fallback* simulasi, **Log Audit Keamanan**, serta pengawasan terpusat oleh **Super Admin (Rektorat/Kampus)**.
@@ -46,6 +48,10 @@ Aplikasi ini menerapkan arsitektur **Multi-Tenant (Isolated Tenant Data)** di ma
 | **Testing** | Vitest + Supertest (database uji terisolasi di direktori temporer) |
 
 ```text
+├── .github/
+│   ├── workflows/
+│   │   └── ci.yml            # GitHub Actions CI: TypeScript lint, 12 tes Vitest & build produksi
+│   └── dependabot.yml        # Pemantauan pembaruan keamanan dependensi npm & Actions mingguan
 ├── server/
 │   ├── database.ts           # Skema SQLite (termasuk helpdesk_tickets), PRAGMA WAL/FK, migrasi & seeding
 │   ├── controllers.ts        # Logika bisnis, auth HttpOnly cookie, lupa kode, help desk, anti-IDOR, audit log
