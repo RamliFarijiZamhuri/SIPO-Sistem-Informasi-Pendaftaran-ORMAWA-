@@ -49,9 +49,8 @@ Aplikasi ini menerapkan arsitektur **Multi-Tenant (Isolated Tenant Data)** di ma
 
 ```text
 ├── .github/
-│   ├── workflows/
-│   │   └── ci.yml            # GitHub Actions CI: TypeScript lint, 12 tes Vitest & build produksi
-│   └── dependabot.yml        # Pemantauan pembaruan keamanan dependensi npm & Actions mingguan
+│   └── workflows/
+│       └── ci.yml            # GitHub Actions CI: TypeScript lint, 12 tes Vitest & build produksi
 ├── server/
 │   ├── database.ts           # Skema SQLite (termasuk helpdesk_tickets), PRAGMA WAL/FK, migrasi & seeding
 │   ├── controllers.ts        # Logika bisnis, auth HttpOnly cookie, lupa kode, help desk, anti-IDOR, audit log
